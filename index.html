@@ -369,6 +369,7 @@ function agentsOf(s) { return Math.max(s.agents || 0, s.runningAgents || 0); }
 function classify(s, now) {
   if (s.waitingFor || s.status === "waiting") return "ask";
   if (s.status === "busy" || s.status === "shell" || agentsOf(s) > 0) return "busy";  // shell: the turn ended but background work is still running
+  if (s.fresh !== false) return "rest";  // just cleared (/clear) or never answered: nothing finished to look at
   const t = ts(s.since) || now;
   return now - t < DONE_MS ? "done" : "rest";
 }

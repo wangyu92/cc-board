@@ -53,6 +53,7 @@ def summarize(path):
         "gitBranch": None, "turnStartedAt": None, "lastTurnSec": None,
         "toolCount": 0, "error": None, "title": None, "permMode": None,
         "_fullPrompt": "", "_fullText": "",
+        "fresh": True,  # no reply yet in this transcript, or none since /clear
     }
     open_tools = {}
     for d in _tail_lines(path):
@@ -85,6 +86,8 @@ def summarize(path):
             is_prompt = isinstance(c, str) or (
                 isinstance(c, list) and any(isinstance(b, dict) and b.get("type") == "text" for b in c)
                 and not any(isinstance(b, dict) and b.get("type") == "tool_result" for b in c))
+            if isinstance(c, str) and c.lstrip().startswith("<command-name>/clear</command-name>"):
+                info["fresh"] = True
             if is_prompt and not d.get("isMeta"):
                 info["turnStartedAt"] = d.get("timestamp")
                 info["toolCount"] = 0
@@ -101,6 +104,7 @@ def summarize(path):
             if d.get("isSidechain"):
                 continue
             m = d.get("message") or {}
+            info["fresh"] = False
             if m.get("model"):
                 info["model"] = m["model"]
             if d.get("effort"):

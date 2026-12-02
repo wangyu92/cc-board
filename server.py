@@ -318,7 +318,7 @@ def _wants_summary(s):
     if s.get("waitingFor") or s.get("status") == "waiting":
         return True
     t = _ms(s.get("since"))
-    return s.get("status") == "idle" and t is not None and time.time() * 1000 - t < DONE_MS
+    return not s.get("fresh", True) and s.get("status") == "idle" and t is not None and time.time() * 1000 - t < DONE_MS
 
 
 def snapshot():

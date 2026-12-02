@@ -71,7 +71,7 @@ def snapshot(lang):
     now = int(time.time() * 1000)
     out = []
     for i, (name, state, ago, model, effort, ctx, cost, tok, mb, mode, extra) in enumerate(TEXT[lang]):
-        s = {"id": "demo-%d" % i, "name": name, "since": now - ago * MIN, "modelName": model, "effort": effort,
+        s = {"id": "demo-%d" % i, "name": name, "fresh": False, "since": now - ago * MIN, "modelName": model, "effort": effort,
              "ctxPct": ctx, "costUsd": cost, "rssMB": mb, "permMode": mode, "lastTurnSec": 40 + i * 37,
              "tokens": [int(tok * .002), int(tok * .05), int(tok * .94), int(tok * .008)],
              "status": {"ask": "waiting", "done": "idle", "busy": "busy", "shell": "shell"}[state]}
