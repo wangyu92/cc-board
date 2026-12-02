@@ -604,8 +604,7 @@ async function setWake(on, manual) {
         wakeLock = null; wakeOn = false; wakeButton(false);
         if (wantWake && document.visibilityState === "visible") setWake(true);
       });
-      wakeErr = "";
-    } catch (e) { wakeErr = (e && (e.name + ": " + e.message) || String(e)).slice(0, 120); }
+    } catch (e) {}
   }
   const api = window.isSecureContext && "wakeLock" in navigator;
   if (!api && (!keepVideo || keepVideo.paused)) await videoKeep(true);
@@ -614,19 +613,7 @@ async function setWake(on, manual) {
   wakeButton(!ok && manual);
 }
 setInterval(() => { if (wantWake && document.visibilityState === "visible") setWake(true); }, 20000);
-// Keep-awake diagnostics: the state goes to ~/.cache/cc-board/wake.log on the server
-let wakeErr = "";
-function wakeLog(ev) {
-  if (!wantWake) return;
-  const v = keepVideo;
-  const d = {ev, secure: window.isSecureContext, api: "wakeLock" in navigator, lock: !!wakeLock, err: wakeErr,
-    vid: v ? (v.paused ? "paused" : "playing") + "@" + v.currentTime.toFixed(1) + "/rs" + v.readyState : "none",
-    standalone: !!(navigator.standalone || (matchMedia && matchMedia("(display-mode: standalone)").matches)),
-    vis: document.visibilityState, host: location.host, ua: navigator.userAgent.slice(0, 160)};
-  fetch("/api/wakelog?d=" + encodeURIComponent(JSON.stringify(d)), {cache: "no-store", headers: {"X-CCB-Key": ccbKey}}).catch(() => {});
-}
-setInterval(() => wakeLog("check"), 20000);
-document.addEventListener("visibilitychange", () => wakeLog("vis-" + document.visibilityState));
+
 // Sound and keep-awake settings are saved on this device and turned back on after reloads or relaunches.
 // iOS plays sound only after a user touch, so saved sound is actually enabled on the first touch.
 function pref(k, v) {
@@ -642,14 +629,14 @@ function setSound(on, beep) {
   b.textContent = on ? T.soundOn : T.soundOff; b.classList.toggle("on", on);
   if (on && beep) chime("done");
 }
-document.getElementById("bWake").onclick = () => { wantWake = !wakeOn; pref("ccb-wake", wantWake); setWake(wantWake, true).then(() => wakeLog("button")); };
+document.getElementById("bWake").onclick = () => { wantWake = !wakeOn; pref("ccb-wake", wantWake); setWake(wantWake, true); };
 document.getElementById("bSound").onclick = () => setSound(!soundOn, true);
 // Apply saved settings on a touch. touchend and click count as a user gesture for Safari; pointerdown from a finger does not
 function onGesture(e) {
   if (e && e.target && e.target.closest && e.target.closest("#bWake")) return;  // the button handles itself
   if (soundOn && audioCtx && audioCtx.state === "suspended") audioCtx.resume().catch(() => {});
   if (soundOn && !audioCtx) setSound(true, false);
-  if (wantWake && !wakeOn) setWake(true).then(() => wakeLog("tap-" + e.type));
+  if (wantWake && !wakeOn) setWake(true);
 }
 ["touchend", "click"].forEach(t => document.addEventListener(t, onGesture, true));
 document.addEventListener("visibilitychange", () => {

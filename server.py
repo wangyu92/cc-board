@@ -438,18 +438,6 @@ class H(BaseHTTPRequestHandler):
                 return self._send(bad[0], bad[1], "text/plain")
         if path == "/api/sessions":
             self._send(200, json.dumps(snapshot(), ensure_ascii=False), "application/json; charset=utf-8")
-        elif path == "/api/wakelog":  # keep-awake diagnostics from the screen (state only, no session data)
-            from urllib.parse import parse_qs
-            q = parse_qs(self.path.split("?", 1)[1] if "?" in self.path else "").get("d", [""])[0][:1500]
-            p = os.path.join(SL_DIR, "wake.log")
-            try:
-                if os.path.exists(p) and os.path.getsize(p) > 300_000:
-                    os.replace(p, p + ".1")
-                with open(p, "a", encoding="utf-8") as fh:
-                    fh.write(time.strftime("%Y-%m-%d %H:%M:%S ") + q.replace("\n", " ") + "\n")
-            except OSError:
-                pass
-            self._send(204, b"", "text/plain")
         elif path in STATIC:
             name, ctype = STATIC[path]
             with open(os.path.join(HERE, name), "rb") as fh:
