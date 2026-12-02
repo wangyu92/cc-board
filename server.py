@@ -30,7 +30,7 @@ def _load_summarizer():
         print("summarizer off:", repr(e)[:200], flush=True)
 
 
-DONE_MS = 30 * 60 * 1000  # keep equal to the "just finished" window in index.html
+DONE_MS = 2 * 60 * 60 * 1000  # keep equal to the "just finished" window in index.html
 
 HOME = os.path.expanduser("~")
 SESS_DIR = os.path.join(HOME, ".claude", "sessions")

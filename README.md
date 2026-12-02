@@ -10,7 +10,7 @@ Dark mode: [docs/screenshot-dark.png](docs/screenshot-dark.png). All sessions in
 
 ## What it shows
 
-- Sections: Needs you (red) > Just finished (30 min, orange) > Working (blue) > Idle (small chips).
+- Sections: Needs you (red) > Just finished (2 h, orange) > Working (blue) > Idle (small chips).
 - Needs-you cards say why the session is waiting (approval, an answer, an open dialog) and for how long.
 - Cards show the session name, the running tool, a one-line summary, the last prompt, the permission mode, context %, model and effort, cost and tokens, memory, and the number of running subagents.
 - The header shows counts, today's tokens, 5-hour and weekly limit bars (with when you would run out at the current pace), sound, and keep-awake.
