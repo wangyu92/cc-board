@@ -65,15 +65,15 @@ a.chip { display:flex; justify-content:space-between; gap:8px; text-decoration:n
 a.chip span:first-child { color:var(--text); overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
 a.chip span:last-child { color:var(--dim); white-space:nowrap; font-size:12px; }
 .empty { color:var(--dim); font-size:13px; padding:4px 2px; }
-html, body { height:100%; overflow:hidden; overscroll-behavior:none; touch-action:none; }
-body { position:fixed; inset:0; }
-#wrap { transform-origin:top left; }
+/* Fixed text size; the page scrolls when it does not fit (scaling to fit made the text size jump) */
+html, body { height:100%; overflow:hidden; overscroll-behavior:none; touch-action:pan-y; }
+body { position:fixed; inset:0; overflow-y:auto; -webkit-overflow-scrolling:touch; }
 .lim .bar { position:relative; }
 .lim .bar b { position:absolute; top:-2px; bottom:-2px; width:2px; background:var(--sub); }
 .lim .proj { color:var(--done); }
 .mode { border:1px solid currentColor; border-radius:5px; padding:0 4px; font-size:11px; line-height:1.4; }
 .mode.m-red { color:var(--ask); } .mode.m-org { color:var(--done); } .mode.m-blue { color:var(--busy); }
-/* Small screens (foldable cover screens, floating windows): less top padding, and vertical scrolling instead of smaller text */
+/* Small screens (foldable cover screens, floating windows): less top padding */
 @media (max-width:699px), (max-height:519px) {
   html { touch-action:pan-y; }
   body { padding:calc(env(safe-area-inset-top) + 10px) 10px calc(env(safe-area-inset-bottom) + 10px); }
@@ -81,14 +81,6 @@ body { position:fixed; inset:0; }
   .limits { margin-left:0; flex-wrap:wrap; gap:6px 14px; }
   .lim { min-width:130px; }
 }
-body.scroll { overflow-y:auto; touch-action:pan-y; -webkit-overflow-scrolling:touch; }
-/* If it does not fit, tighten one step first; if it still overflows, fit() scales everything down */
-body.dense .prompt, body.dense .err { display:none; }
-body.dense .main { -webkit-line-clamp:2; }
-body.dense a.card { padding:6px 10px; gap:2px; }
-body.dense h2 { margin-top:8px; margin-bottom:4px; }
-body.dense a.chip { padding:5px 2px; }
-body.dense header { margin-bottom:6px; }
 #keybox { position:fixed; inset:0; display:none; align-items:center; justify-content:center; background:var(--bg); z-index:9; }
 #keybox.on { display:flex; }
 #keybox form { display:flex; flex-direction:column; gap:10px; width:min(420px, 90vw); font-size:14px; color:var(--sub); }
@@ -557,7 +549,6 @@ async function tick() {
     const warn = (sec.badKey || sec.blocked) ? T.warn(sec.badKey || 0, sec.blocked || 0) : "";
     if (warn) foot.className = "bad";
     foot.textContent = warn + T.updated + t.getHours() + ":" + String(t.getMinutes()).padStart(2, "0") + ":" + String(t.getSeconds()).padStart(2, "0");
-    fit();
     document.title = (ask.length + done.length ? "(" + (ask.length + done.length) + ") " : "") + T.tabTitle;
   } catch (e) {
     foot.className = "bad";
@@ -565,29 +556,6 @@ async function tick() {
   }
 }
 
-// Fit one screen without scrolling: tighten when it overflows, then scale down if it still does
-function fit() {
-  // large screens (iPad mini and up) scale to fit; small screens scroll instead
-  const w = document.getElementById("wrap"), b = document.body, cs = getComputedStyle(b);
-  const small = innerWidth < 700 || innerHeight < 520;
-  const top = b.scrollTop;
-  const avail = b.clientHeight - parseFloat(cs.paddingTop) - parseFloat(cs.paddingBottom);
-  w.style.transform = ""; w.style.width = "";
-  b.classList.remove("dense");
-  let over = w.offsetHeight > avail;
-  if (over) b.classList.add("dense");
-  if (over && !small) {
-    let sc = 1;
-    for (let i = 0; i < 4 && w.offsetHeight * sc > avail; i++) {
-      sc = sc * avail / (w.offsetHeight * sc);
-      w.style.width = (100 / sc) + "%";
-      w.style.transform = "scale(" + sc + ")";
-    }
-  }
-  b.classList.toggle("scroll", over && small);
-  if (over && small) b.scrollTop = top;
-}
-window.addEventListener("resize", fit);
 // Block zooming: Safari pinch gestures, two-finger moves, and double taps
 ["gesturestart", "gesturechange", "gestureend"].forEach(t => document.addEventListener(t, e => e.preventDefault(), {passive: false}));
 document.addEventListener("touchmove", e => { if (e.touches.length > 1 || e.scale && e.scale !== 1) e.preventDefault(); }, {passive: false});

@@ -15,7 +15,7 @@ Dark mode: [docs/screenshot-dark.png](docs/screenshot-dark.png). All sessions in
 - Cards show the session name, the running tool, a one-line summary, the last prompt, the permission mode, context %, model and effort, cost and tokens, memory, and the number of running subagents.
 - The header shows counts, today's tokens, 5-hour and weekly limit bars (with when you would run out at the current pace), sound, and keep-awake.
 - Tapping a card opens that session on claude.ai/code (for remote sessions).
-- On large screens (iPad mini landscape and up) everything is scaled to fit one screen. Smaller screens scroll. Dark mode follows the device.
+- Text stays the same size; when the sessions do not fit, the page scrolls. Dark mode follows the device.
 
 ## Requirements
 
