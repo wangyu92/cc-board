@@ -1,0 +1,10 @@
+# per-machine settings
+.env
+# local backups and personal notes
+*.bak-*
+HANDOFF.md
+LOCAL.md
+server.log
+server.pid
+__pycache__/
+*.pyc

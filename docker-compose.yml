@@ -1,0 +1,31 @@
+# cc-board container. Values come from .env (created by the first ./start.sh run).
+# Linux only: host pid lets the server check whether session processes are alive,
+# and host networking lets it bind to localhost. On macOS Docker Desktop every session
+# would look dead, so run `python3 server.py` directly there (see README).
+services:
+  cc-board:
+    build: .
+    image: cc-board:local
+    container_name: cc-board
+    restart: unless-stopped
+    network_mode: host
+    pid: host
+    user: "${CCB_UID:?run ./start.sh first}:${CCB_GID:?run ./start.sh first}"
+    environment:
+      HOME: ${CCB_HOME:?run ./start.sh first}
+      TZ: ${CCB_TZ:-UTC}
+      CCB_HOST: ${CCB_HOST:-127.0.0.1}
+      CCB_PORT: ${CCB_PORT:-8791}
+      CCB_AUTH: ${CCB_AUTH:-always}
+      CCB_LANG: ${CCB_LANG:-en}
+      CCB_SUMMARY_MODEL: ${CCB_SUMMARY_MODEL:-}
+    working_dir: /app
+    command: ["python", "-I", "/app/server.py"]
+    volumes:
+      # Code is read-only. Editing index.html needs no restart; open screens reload themselves.
+      - .:/app:ro
+      # Data folders are mounted at the same paths as on the host, so paths inside session files still work.
+      - ${CCB_HOME}/.claude:${CCB_HOME}/.claude:ro
+      - ${CCB_HOME}/.cache/cc-board:${CCB_HOME}/.cache/cc-board
+      - ${CCB_HOME}/.config/cc-board:${CCB_HOME}/.config/cc-board:ro
+      - ${CCB_HOME}/.config/anthropic:${CCB_HOME}/.config/anthropic:ro

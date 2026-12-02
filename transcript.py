@@ -1,0 +1,125 @@
+"""Read the end of a session transcript (jsonl) and extract what the board shows."""
+import json, os, re
+
+TAIL_BYTES = 1_500_000
+
+
+def _tail_lines(path, nbytes=TAIL_BYTES):
+    size = os.path.getsize(path)
+    with open(path, "rb") as fh:
+        if size > nbytes:
+            fh.seek(size - nbytes)
+            fh.readline()
+        data = fh.read()
+    for line in data.splitlines():
+        try:
+            yield json.loads(line)
+        except Exception:
+            continue
+
+
+_MD = re.compile(r"(\*\*|__|`+|^#+\s*|^>\s*)", re.M)
+
+
+def _short(text, n):
+    text = _MD.sub("", str(text))
+    text = re.sub(r"\|?\s*:?-{3,}:?\s*", " ", text)  # table separator rows
+    text = re.sub(r"\s*\|\s*", " / ", text)  # table cells
+    text = re.sub(r"(\s*/\s*){2,}", " / ", text).strip(" /")
+    text = " ".join(text.split())
+    return text if len(text) <= n else text[: n - 1] + "…"
+
+
+def _tool_label(block):
+    name = block.get("name", "")
+    inp = block.get("input") or {}
+    if not isinstance(inp, dict):
+        return name
+    if name in ("Bash", "BashOutput", "Monitor"):  # command lines may contain secrets, so show only the description
+        v = inp.get("description")
+        return f"{name}: {_short(v, 70)}" if isinstance(v, str) and v.strip() else name
+    for key in ("description", "file_path", "path", "pattern", "query", "url", "skill", "prompt"):
+        v = inp.get(key)
+        if isinstance(v, str) and v.strip():
+            return f"{name}: {_short(v, 70)}"
+    return name
+
+
+def summarize(path):
+    info = {
+        "lastPrompt": None, "awaySummary": None, "awayAt": None,
+        "lastText": None, "lastTextAt": None, "currentTool": None, "runningAgents": 0,
+        "model": None, "effort": None, "mode": None, "contextTokens": None,
+        "gitBranch": None, "turnStartedAt": None, "lastTurnSec": None,
+        "toolCount": 0, "error": None, "title": None, "permMode": None,
+        "_fullPrompt": "", "_fullText": "",
+    }
+    open_tools = {}
+    for d in _tail_lines(path):
+        t = d.get("type")
+        if t == "last-prompt":
+            info["lastPrompt"] = _short(d.get("lastPrompt", ""), 160)
+            info["_fullPrompt"] = str(d.get("lastPrompt", ""))[:3000]
+        elif t == "custom-title":
+            info["title"] = d.get("customTitle")
+        elif t == "mode":
+            info["mode"] = d.get("mode")
+        elif t == "system":
+            st = d.get("subtype")
+            if st == "away_summary":
+                info["awaySummary"] = _short(d.get("content", ""), 260)
+                info["awayAt"] = d.get("timestamp")
+            elif st == "turn_duration":
+                ms = d.get("durationMs") or d.get("duration_ms")
+                if isinstance(ms, (int, float)):
+                    info["lastTurnSec"] = int(ms / 1000)
+        elif t == "user":
+            if d.get("isSidechain"):
+                continue
+            if d.get("gitBranch"):
+                info["gitBranch"] = d["gitBranch"]
+            if d.get("permissionMode"):  # permission mode when the prompt was sent (a mid-turn change shows from the next prompt)
+                info["permMode"] = d["permissionMode"]
+            m = d.get("message") or {}
+            c = m.get("content")
+            is_prompt = isinstance(c, str) or (
+                isinstance(c, list) and any(isinstance(b, dict) and b.get("type") == "text" for b in c)
+                and not any(isinstance(b, dict) and b.get("type") == "tool_result" for b in c))
+            if is_prompt and not d.get("isMeta"):
+                info["turnStartedAt"] = d.get("timestamp")
+                info["toolCount"] = 0
+                info["error"] = None
+            if isinstance(c, list):
+                for b in c:
+                    if isinstance(b, dict) and b.get("type") == "tool_result":
+                        open_tools.pop(b.get("tool_use_id"), None)
+                        if b.get("is_error"):
+                            info["error"] = _short(str(b.get("content", ""))[:200], 120)
+                        else:
+                            info["error"] = None  # a later successful tool clears the earlier failure
+        elif t == "assistant":
+            if d.get("isSidechain"):
+                continue
+            m = d.get("message") or {}
+            if m.get("model"):
+                info["model"] = m["model"]
+            if d.get("effort"):
+                info["effort"] = d["effort"]
+            u = m.get("usage") or {}
+            if u:
+                info["contextTokens"] = (u.get("input_tokens") or 0) + (u.get("cache_read_input_tokens") or 0) + (u.get("cache_creation_input_tokens") or 0)
+            for b in m.get("content") or []:
+                if not isinstance(b, dict):
+                    continue
+                if b.get("type") == "text" and b.get("text", "").strip():
+                    info["lastText"] = _short(b["text"], 220)
+                    info["_fullText"] = b["text"][:8000]  # used only for the summary API, never sent to the screen
+                    info["lastTextAt"] = d.get("timestamp")
+                elif b.get("type") == "tool_use":
+                    open_tools[b.get("id")] = b
+                    info["toolCount"] += 1
+    if open_tools:
+        last = list(open_tools.values())[-1]
+        info["currentTool"] = _tool_label(last)
+        info["runningAgents"] = sum(1 for b in open_tools.values() if b.get("name") in ("Agent", "Task"))
+    return info

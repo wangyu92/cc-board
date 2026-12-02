@@ -1,0 +1,641 @@
+<!doctype html>
+<html lang="en" data-default-lang="__CCB_LANG__">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="CC Sessions">
+<meta name="apple-mobile-web-app-status-bar-style" content="default">
+<meta name="theme-color" content="#f3efe6">
+<link rel="manifest" href="/manifest.webmanifest">
+<link rel="apple-touch-icon" href="/icon-180.png">
+<title>CC Sessions</title>
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/gh/orioncactus/pretendard@v1.3.9/dist/web/variable/pretendardvariable-gov-dynamic-subset.min.css">
+<style>
+:root {
+  --bg:#0f1216; --card:#1a1f26; --card2:#151a20; --line:#2a313b;
+  --text:#e8eaed; --sub:#9aa3ad; --dim:#6b7480;
+  --ask:#ef4444; --done:#f59e0b; --busy:#3b82f6; --ok:#22c55e;
+}
+* { box-sizing:border-box; -webkit-tap-highlight-color:transparent; }
+html, body { margin:0; background:var(--bg); color:var(--text);
+  font-family:"Pretendard GOV Variable", "Pretendard GOV", -apple-system, "Apple SD Gothic Neo", "Noto Sans KR", sans-serif; }
+body { padding:calc(max(env(safe-area-inset-top), 24px) + 50px) 14px calc(env(safe-area-inset-bottom) + 14px); }
+header { display:flex; flex-wrap:wrap; align-items:center; gap:8px 16px; margin-bottom:12px; }
+h1 { font-size:19px; margin:0; font-weight:700; }
+.counts { display:flex; gap:6px; }
+.pill { font-size:13px; padding:3px 9px; border-radius:999px; background:var(--card); color:var(--sub); }
+.pill b { color:var(--text); }
+.pill.ask b { color:#fca5a5; } .pill.done b { color:#fcd34d; } .pill.busy b { color:#93c5fd; }
+.limits { display:flex; gap:14px; margin-left:auto; align-items:center; }
+.lim { font-size:12px; color:var(--sub); min-width:150px; }
+.lim .bar { height:6px; background:var(--line); border-radius:3px; overflow:hidden; margin-top:3px; }
+.lim .bar i { display:block; height:100%; background:var(--ok); }
+.tools { display:flex; gap:6px; }
+.tools button { font:inherit; font-size:12px; color:var(--sub); background:var(--card); border:1px solid var(--line);
+  border-radius:8px; padding:4px 8px; }
+.tools button.on { color:var(--text); border-color:#4b5563; }
+h2 { font-size:13px; color:var(--sub); font-weight:600; margin:16px 2px 8px; letter-spacing:.02em; }
+.grid { display:grid; grid-template-columns:repeat(auto-fill, minmax(260px, 1fr)); gap:8px; }
+a.card { display:flex; flex-direction:column; gap:4px; text-decoration:none; color:inherit; background:var(--card);
+  border-radius:12px; padding:9px 11px; border-left:6px solid var(--dim); }
+a.card.ask { border-left-color:var(--ask); background:#2a1517; }
+a.card.done { border-left-color:var(--done); background:#261f12; }
+a.card.busy { border-left-color:var(--busy); }
+.top { display:flex; justify-content:space-between; gap:8px; align-items:baseline; }
+.name { font-size:15px; font-weight:700; line-height:1.25; }
+.state { font-size:12px; white-space:nowrap; color:var(--sub); }
+.ask .state { color:#fca5a5; } .done .state { color:#fcd34d; } .busy .state { color:#93c5fd; }
+.main { font-size:13px; line-height:1.4; display:-webkit-box; -webkit-line-clamp:2; -webkit-box-orient:vertical; overflow:hidden; }
+.main.tool { font-family:ui-monospace, Menlo, monospace; font-size:12px; color:#c7d2fe; -webkit-line-clamp:2; }
+.prompt { font-size:12px; color:var(--sub); display:-webkit-box; -webkit-line-clamp:1; -webkit-box-orient:vertical; overflow:hidden; }
+.prompt::before { content:var(--prompt-label, "Prompt  "); color:var(--dim); }
+.err { font-size:12px; color:#fca5a5; display:-webkit-box; -webkit-line-clamp:1; -webkit-box-orient:vertical; overflow:hidden; }
+.meta { margin-top:auto; display:flex; flex-wrap:wrap; gap:6px 10px; align-items:center; font-size:12px; color:var(--dim); }
+.ctx { display:flex; align-items:center; gap:5px; }
+.ctx .bar { width:28px; height:5px; background:var(--line); border-radius:3px; overflow:hidden; }
+.ctx .bar i { display:block; height:100%; background:#8b95a3; }
+.ctx.warn .bar i { background:var(--done); } .ctx.high .bar i { background:var(--ask); }
+.ctx.warn, .ctx.high { color:var(--text); }
+.rest { display:grid; grid-template-columns:repeat(auto-fill, minmax(200px, 1fr)); gap:8px; }
+a.chip { display:flex; justify-content:space-between; gap:8px; text-decoration:none; color:var(--sub);
+  background:var(--card2); border-radius:10px; padding:9px 11px; font-size:13.5px; }
+a.chip span:first-child { color:var(--text); overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+a.chip span:last-child { color:var(--dim); white-space:nowrap; font-size:12px; }
+.empty { color:var(--dim); font-size:13px; padding:4px 2px; }
+html, body { height:100%; overflow:hidden; overscroll-behavior:none; touch-action:none; }
+body { position:fixed; inset:0; }
+#wrap { transform-origin:top left; }
+.lim .bar { position:relative; }
+.lim .bar b { position:absolute; top:-2px; bottom:-2px; width:2px; background:var(--sub); }
+.lim .proj { color:var(--done); }
+.mode { border:1px solid currentColor; border-radius:5px; padding:0 4px; font-size:11px; line-height:1.4; }
+.mode.m-red { color:var(--ask); } .mode.m-org { color:var(--done); } .mode.m-blue { color:var(--busy); }
+/* Small screens (foldable cover screens, floating windows): less top padding, and vertical scrolling instead of smaller text */
+@media (max-width:699px), (max-height:519px) {
+  html { touch-action:pan-y; }
+  body { padding:calc(env(safe-area-inset-top) + 10px) 10px calc(env(safe-area-inset-bottom) + 10px); }
+  .grid, .rest { grid-template-columns:repeat(auto-fill, minmax(min(100%, 240px), 1fr)); }
+  .limits { margin-left:0; flex-wrap:wrap; gap:6px 14px; }
+  .lim { min-width:130px; }
+}
+body.scroll { overflow-y:auto; touch-action:pan-y; -webkit-overflow-scrolling:touch; }
+/* If it does not fit, tighten one step first; if it still overflows, fit() scales everything down */
+body.dense .prompt, body.dense .err { display:none; }
+body.dense .main { -webkit-line-clamp:2; }
+body.dense a.card { padding:6px 10px; gap:2px; }
+body.dense h2 { margin-top:8px; margin-bottom:4px; }
+body.dense a.chip { padding:5px 2px; }
+body.dense header { margin-bottom:6px; }
+#keybox { position:fixed; inset:0; display:none; align-items:center; justify-content:center; background:var(--bg); z-index:9; }
+#keybox.on { display:flex; }
+#keybox form { display:flex; flex-direction:column; gap:10px; width:min(420px, 90vw); font-size:14px; color:var(--sub); }
+#keybox input, #keybox button { font:inherit; font-size:16px; padding:10px 12px; border:1px solid var(--line); background:var(--card); color:var(--text); }
+#foot { margin-top:16px; font-size:12px; color:var(--dim); text-align:right; }
+#foot.bad { color:#fca5a5; }
+
+/* ===== Design A: departure board (black background, monospace, row based) ===== */
+html[data-theme="a"] { --bg:#000; --card:#000; --card2:#000; --line:#222; --text:#f2c14e; --sub:#b88f35; --dim:#6e5a2c;
+  --ask:#ff5a3c; --done:#f2c14e; --busy:#7fd1ff; --ok:#f2c14e; }
+html[data-theme="a"] body, html[data-theme="a"] button { font-family:ui-monospace, "SF Mono", Menlo, "D2Coding", monospace; }
+html[data-theme="a"] h1 { font-size:16px; letter-spacing:.12em; text-transform:uppercase; }
+html[data-theme="a"] .pill { border-radius:0; background:none; border:1px solid var(--line); }
+html[data-theme="a"] .tools button { border-radius:0; background:none; }
+html[data-theme="a"] .lim .bar, html[data-theme="a"] .ctx .bar { border-radius:0; }
+html[data-theme="a"] h2 { color:var(--text); border-bottom:1px solid var(--line); padding-bottom:4px; text-transform:uppercase; letter-spacing:.1em; }
+html[data-theme="a"] .grid { grid-template-columns:1fr; gap:0 28px; }
+@media (min-width:1000px) { html[data-theme="a"] .grid { grid-template-columns:1fr 1fr; } }
+html[data-theme="a"] a.card { border-radius:0; border:0; border-bottom:1px dashed var(--line); background:none; min-height:0; padding:10px 2px; }
+html[data-theme="a"] a.card.ask, html[data-theme="a"] a.card.done { background:none; }
+html[data-theme="a"] a.card.ask .name { color:var(--ask); }
+html[data-theme="a"] a.card.busy .name { color:var(--busy); }
+html[data-theme="a"] .main { color:#e8d9b0; -webkit-line-clamp:2; }
+html[data-theme="a"] .main.tool { color:var(--busy); }
+html[data-theme="a"] .rest { grid-template-columns:repeat(auto-fill, minmax(240px, 1fr)); gap:0 16px; }
+html[data-theme="a"] a.chip { border-radius:0; background:none; border-bottom:1px dashed var(--line); padding:7px 2px; }
+
+/* ===== Design B: paper (light background, thin rules) ===== */
+html[data-theme="b"] { --bg:#f3efe6; --card:#fbf9f4; --card2:#f3efe6; --line:#d8d1c2; --text:#1d1b17; --sub:#5d574c; --dim:#958c7c;
+  --ask:#b3261e; --done:#a86a00; --busy:#1f4e8c; --ok:#3d6b35; }
+
+html[data-theme="b"] h1 { font-size:24px; font-weight:700; }
+html[data-theme="b"] .pill { background:none; border-radius:0; padding:0 4px; border-left:1px solid var(--line); }
+html[data-theme="b"] .pill.ask b { color:var(--ask); } html[data-theme="b"] .pill.done b { color:var(--done); } html[data-theme="b"] .pill.busy b { color:var(--busy); }
+html[data-theme="b"] .tools button { background:none; border-radius:0; border:1px solid var(--line); }
+html[data-theme="b"] .lim .bar, html[data-theme="b"] .ctx .bar { border-radius:0; height:3px; }
+html[data-theme="b"] h2 { color:var(--text); font-size:12px; border-top:2px solid var(--text); padding-top:5px; margin-top:14px; }
+html[data-theme="b"] .grid { gap:0; border-top:1px solid var(--line); }
+html[data-theme="b"] a.card { border-radius:0; background:none; border:0; border-bottom:1px solid var(--line); border-right:1px solid var(--line); padding:9px 12px; }
+button, input { font-family:inherit; }
+/* Card: name and state, two-line summary, gray details at the bottom */
+a.card .main { -webkit-line-clamp:2; min-height:2.8em; }
+a.card .meta { margin-top:auto; padding-top:2px; }
+a.card .meta.info { margin-top:0; padding-top:0; flex-wrap:nowrap; overflow:hidden; white-space:nowrap; gap:0 8px; }
+a.card .meta.info span { flex:0 0 auto; }
+a.card .meta.info span:last-child { flex:0 1 auto; overflow:hidden; text-overflow:ellipsis; }
+/* Default dark: a red outline sets needs-you cards apart from finished cards */
+html:not([data-theme]) a.card.ask { background:#3a1416; box-shadow:inset 0 0 0 2px var(--ask); }
+html:not([data-theme]) .ask .state { font-weight:700; }
+/* Only cards with an open question (needs you) get a red outline and background */
+html[data-theme="b"] a.card.done { background:none; }
+html[data-theme="b"] a.card.ask { background:#fbe3df; box-shadow:inset 0 0 0 2px var(--ask), inset 8px 0 0 var(--ask); padding-left:20px; }
+html[data-theme="b"] .ask .state { font-weight:700; }
+/* Dark mode for B paper: same layout and fonts, darker colors only (follows the device setting) */
+@media (prefers-color-scheme: dark) {
+  html[data-theme="b"] { --bg:#1a1815; --card:#211f1b; --card2:#1a1815; --line:#3a352d; --text:#ece6da; --sub:#b3aa99; --dim:#7d7567;
+    --ask:#ff6b5e; --done:#e8a33a; --busy:#6fa3e8; --ok:#7fb069; }
+  html[data-theme="b"] a.card.ask { background:#3a1a17; }
+  html[data-theme="b"] .ctx .bar i { background:#8a8273; }
+}
+html[data-theme="b"] .name::before { content:""; display:inline-block; width:9px; height:9px; margin-right:8px; vertical-align:1px; background:var(--dim); }
+html[data-theme="b"] .ask .name::before { background:var(--ask); } html[data-theme="b"] .done .name::before { background:var(--done); }
+html[data-theme="b"] .busy .name::before { background:var(--busy); }
+html[data-theme="b"] .ask .state { color:var(--ask); } html[data-theme="b"] .done .state { color:var(--done); } html[data-theme="b"] .busy .state { color:var(--busy); }
+html[data-theme="b"] .main.tool { color:var(--busy); }
+html[data-theme="b"] .err { color:var(--ask); }
+html[data-theme="b"] a.chip { border-radius:0; background:none; border-bottom:1px solid var(--line); padding:8px 2px; }
+
+/* ===== Design C: control-room tiles (flat color, square corners, large text) ===== */
+html[data-theme="c"] { --bg:#e9e9e6; --card:#ffffff; --card2:#ffffff; --line:#c9c9c4; --text:#111; --sub:#444; --dim:#777;
+  --ask:#e03c1f; --done:#f5c400; --busy:#1d4ed8; --ok:#111; }
+html[data-theme="c"] body, html[data-theme="c"] button { font-family:"Helvetica Neue", -apple-system, "Apple SD Gothic Neo", sans-serif; }
+html[data-theme="c"] h1 { font-size:26px; font-weight:800; letter-spacing:-.02em; }
+html[data-theme="c"] .pill { border-radius:0; background:#111; color:#bbb; }
+html[data-theme="c"] .pill b { color:#fff !important; }
+html[data-theme="c"] .tools button { border-radius:0; background:#fff; border:2px solid #111; color:#111; font-weight:600; }
+html[data-theme="c"] .lim .bar, html[data-theme="c"] .ctx .bar { border-radius:0; background:rgba(0,0,0,.15); }
+html[data-theme="c"] .lim .bar i { background:#111; }
+html[data-theme="c"] h2 { color:#111; font-size:15px; font-weight:800; }
+html[data-theme="c"] .grid { gap:6px; }
+html[data-theme="c"] a.card { border-radius:0; border:0; background:#fff; }
+html[data-theme="c"] a.card.ask { background:var(--ask); color:#fff; }
+html[data-theme="c"] a.card.done { background:var(--done); color:#111; }
+html[data-theme="c"] a.card.busy { background:var(--busy); color:#fff; }
+html[data-theme="c"] .name { font-size:18px; font-weight:800; }
+html[data-theme="c"] a.card .state, html[data-theme="c"] a.card .prompt, html[data-theme="c"] a.card .meta,
+html[data-theme="c"] a.card .main.tool, html[data-theme="c"] a.card .err, html[data-theme="c"] a.card .prompt::before { color:inherit !important; opacity:.85; }
+html[data-theme="c"] a.card .ctx .bar i { background:currentColor !important; }
+html[data-theme="c"] a.chip { border-radius:0; background:#fff; color:#444; }
+</style>
+</head>
+<body>
+<div id="wrap">
+<header>
+  <h1 data-t="title"></h1>
+  <div class="counts" id="counts"></div>
+  <div class="limits" id="limits"></div>
+  <div class="tools">
+    <button id="bSound" type="button"></button>
+    <button id="bWake" type="button"></button>
+  </div>
+</header>
+<div id="secAsk"></div>
+<div id="secDone"></div>
+<div id="secBusy"></div>
+<div id="secRest"></div>
+<div id="secOld"></div>
+<div id="foot"></div>
+</div>
+<div id="keybox"><form id="keyform">
+  <div data-t="keyNeed"></div>
+  <input id="keyin" type="password" autocomplete="off" autocapitalize="off" spellcheck="false">
+  <button type="submit" data-t="ok"></button>
+</form></div>
+<script>
+"use strict";
+// Design: ?theme=auto|a|b|c|0 at the end of the URL; the choice is saved on this device
+// auto (default): the B paper design, with darker colors when the device is in dark mode. A saved "b" is treated as auto
+(function () {
+  let t = new URLSearchParams(location.search).get("theme");
+  try { if (t) localStorage.setItem("ccb-theme", t); else t = localStorage.getItem("ccb-theme"); } catch (e) {}
+  if (!t || t === "b") t = "auto";
+  const root = document.documentElement, meta = document.querySelector('meta[name="theme-color"]');
+  const apply = () => {
+    let v = t;
+    const dark = window.matchMedia && matchMedia("(prefers-color-scheme: dark)").matches;
+    if (t === "auto") v = "b";  // CSS prefers-color-scheme handles the color switch
+    if (v === "0") delete root.dataset.theme; else root.dataset.theme = v;
+    if (meta) meta.content = v === "b" ? (dark ? "#1a1815" : "#f3efe6") : v === "c" ? "#ffffff" : v === "a" ? "#000000" : "#0f1216";
+  };
+  apply();
+  if (t === "auto" && window.matchMedia) {
+    const mq = matchMedia("(prefers-color-scheme: dark)");
+    if (mq.addEventListener) mq.addEventListener("change", apply); else if (mq.addListener) mq.addListener(apply);
+  }
+})();
+// Language: ?lang=en|ko is saved on this device. Without a choice, the server's CCB_LANG (default en) applies
+const LANG = (function () {
+  let l = new URLSearchParams(location.search).get("lang");
+  try { if (l) localStorage.setItem("ccb-lang", l); else l = localStorage.getItem("ccb-lang"); } catch (e) {}
+  if (!l) l = document.documentElement.dataset.defaultLang;
+  return l === "ko" ? "ko" : "en";
+})();
+const I18N = {
+  en: {
+    title: "Claude Sessions", tabTitle: "CC Sessions", keyNeed: "This address needs an access key. It is saved on this device after you enter it once.",
+    keyPh: "Access key", ok: "OK", prompt: "Prompt  ",
+    now: "now", min: m => m + "m", hour: (h, m) => h + "h" + (m ? " " + m + "m" : ""), day: d => d + "d", sec: n => n + "s",
+    ago: x => x + " ago", waiting: x => "waiting " + x, justNow: "just now",
+    working: bg => bg ? "Background " : "Working ", justStarted: "just started", forX: x => "for " + x,
+    agents: n => n + (n === 1 ? " agent" : " agents"), done: x => "Done " + x + " ago", ask: "Needs you",
+    failed: "Failed tool: ", tokens: (a, o) => "tokens " + a + ", output " + o,
+    modes: {default: "Default", acceptEdits: "Auto-edit", plan: "Plan", auto: "Auto", dontAsk: "Don't ask", bypassPermissions: "Bypass"},
+    wait: {"permission prompt": "Needs approval", "input needed": "Needs answer", "dialog open": "Dialog open",
+      "sandbox request": "Sandbox approval", "worker request": "Worker request", "goal proposal": "Goal proposal"},
+    lim5: "5-hour limit", lim7: "Weekly limit", days: ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"],
+    runsOut: (t, short) => "runs out ~" + t, atHour: (d, h) => d + " " + h + ":00",
+    resetIn: x => "resets in " + x, resetOn: (m, d) => "resets " + m + "/" + d,
+    mem: (p, s) => "Memory " + p + "%, swap " + s + "%", api: (b, t) => "API balance $" + b + ", today $" + t, today: "Today ",
+    pills: ["Ask", "Done", "Busy", "Agents", "All"],
+    secAsk: "Needs you", secDone: "Just finished", secBusy: "Working", secRest: "Idle, last 24h", secOld: "Idle, older",
+    keyReq: "Access key required", blocked: "Too many wrong keys, blocked for 15 minutes",
+    warn: (k, b) => "Public access, 24h: wrong key " + k + ", blocked " + b + ".  ", updated: "Updated ", lost: "Server unreachable, retrying",
+    wakeOn: "Keep awake on", wakeOff: "Keep awake off", wakeFail: "Keep awake failed", soundOn: "Sound on", soundOff: "Sound off",
+  },
+  ko: {
+    title: "클로드 세션", tabTitle: "CC 세션", keyNeed: "이 주소는 접속 키가 필요합니다. 한 번 넣으면 이 기기에 저장됩니다.",
+    keyPh: "접속 키", ok: "확인", prompt: "요청  ",
+    now: "방금", min: m => m + "분", hour: (h, m) => h + "시간" + (m ? " " + m + "분" : ""), day: d => d + "일", sec: n => n + "초",
+    ago: x => x + " 전", waiting: x => x + "째 기다림", justNow: "방금",
+    working: bg => bg ? "백그라운드 작업 중 " : "작업 중 ", justStarted: "방금 시작", forX: x => x + "째",
+    agents: n => "에이전트 " + n, done: x => "끝남 " + x + " 전", ask: "확인 필요",
+    failed: "실패한 도구: ", tokens: (a, o) => "토큰 " + a + ", 출력 " + o,
+    modes: {default: "기본", acceptEdits: "편집 자동", plan: "계획", auto: "자동", dontAsk: "묻지 않음", bypassPermissions: "모두 허용"},
+    wait: {"permission prompt": "승인 필요", "input needed": "답 필요", "dialog open": "대화창 열림",
+      "sandbox request": "샌드박스 승인 필요", "worker request": "작업자 요청", "goal proposal": "목표 제안 확인"},
+    lim5: "5시간 한도", lim7: "주간 한도", days: ["일", "월", "화", "수", "목", "금", "토"],
+    runsOut: t => t + " 소진 예상", atHour: (d, h) => d + " " + h + "시",
+    resetIn: x => x + " 뒤 초기화", resetOn: (m, d) => m + "/" + d + " 초기화",
+    mem: (p, s) => "메모리 " + p + "%, 스왑 " + s + "%", api: (b, t) => "API 잔액 $" + b + ", 오늘 $" + t, today: "오늘 ",
+    pills: ["확인", "끝남", "작업", "에이전트", "전체"],
+    secAsk: "확인 필요", secDone: "방금 끝남", secBusy: "작업 중", secRest: "쉬는 중, 24시간 안", secOld: "쉬는 중, 24시간 넘음",
+    keyReq: "접속 키 필요", blocked: "키를 여러 번 틀려 15분 동안 접속이 차단되었습니다",
+    warn: (k, b) => "공개 주소 24시간: 틀린 키 " + k + "회, 차단 " + b + "회.  ", updated: "갱신 ", lost: "서버 연결 끊김, 다시 시도 중",
+    wakeOn: "화면 유지 켜짐", wakeOff: "화면 유지 꺼짐", wakeFail: "화면 유지 실패", soundOn: "소리 켜짐", soundOff: "소리 꺼짐",
+  },
+};
+const T = I18N[LANG];
+document.documentElement.lang = LANG;
+document.documentElement.style.setProperty("--prompt-label", JSON.stringify(T.prompt));
+document.querySelectorAll("[data-t]").forEach(n => { n.textContent = T[n.dataset.t]; });
+document.getElementById("keyin").placeholder = T.keyPh;
+document.getElementById("bSound").textContent = T.soundOff;
+document.getElementById("bWake").textContent = T.wakeOff;
+document.title = T.tabTitle;
+const DONE_MS = 30 * 60 * 1000;   // "just finished" for this long after a session ends
+const POLL_MS = 3000;
+let prevCls = {};
+let uiVer = null;
+// Access key: show the input box when the server asks (CCB_AUTH). A ?key= value is saved and removed from the URL
+let ccbKey = "";
+try { ccbKey = localStorage.getItem("ccb-key") || ""; } catch (e) {}
+(function () {
+  const u = new URL(location.href), k = u.searchParams.get("key");
+  if (k) { ccbKey = k; try { localStorage.setItem("ccb-key", k); } catch (e) {} u.searchParams.delete("key"); history.replaceState(null, "", u.pathname + u.search); }
+})();
+document.addEventListener("DOMContentLoaded", () => {
+  document.getElementById("keyform").addEventListener("submit", e => {
+    e.preventDefault();
+    ccbKey = document.getElementById("keyin").value.trim();
+    try { localStorage.setItem("ccb-key", ccbKey); } catch (err) {}
+    document.getElementById("keybox").classList.remove("on");
+    tick();
+  });
+});
+let soundOn = false, wakeOn = false, wakeLock = null, audioCtx = null;
+
+function ago(ms) {
+  if (ms < 0) ms = 0;
+  const m = Math.floor(ms / 60000);
+  if (m < 1) return T.now;
+  if (m < 60) return T.min(m);
+  const h = Math.floor(m / 60);
+  if (h < 24) return T.hour(h, h < 6 ? m % 60 : 0);
+  return T.day(Math.floor(h / 24));
+}
+function ts(v) { return typeof v === "number" ? v : (v ? Date.parse(v) : null); }
+function el(tag, cls, text) {
+  const e = document.createElement(tag);
+  if (cls) e.className = cls;
+  if (text != null) e.textContent = text;
+  return e;
+}
+function link(s, node) {
+  if (s.bridge) { node.href = "https://claude.ai/code/" + encodeURIComponent(s.bridge); node.target = "_blank"; node.rel = "noopener"; }
+  return node;
+}
+function ctxPct(s) {
+  if (typeof s.ctxPct === "number") return s.ctxPct;
+  if (typeof s.contextTokens === "number") return Math.round(s.contextTokens / 1e6 * 100);  // estimate assuming a 1M context window
+  return null;
+}
+// Permission mode as recorded in the transcript when the prompt was sent
+const MODE_CLS = {default: "", acceptEdits: "m-org", plan: "m-blue", auto: "m-org", dontAsk: "m-red", bypassPermissions: "m-red"};
+function fmtTok(n) {
+  if (n >= 1e9) return (n / 1e9).toFixed(1) + "B";
+  if (n >= 1e6) return (n / 1e6).toFixed(n >= 1e8 ? 0 : 1) + "M";
+  if (n >= 1e3) return Math.round(n / 1e3) + "K";
+  return String(n);
+}
+// Tokens [input, cache_write, cache_read, output]: show the total and output only
+function tokText(t) { return T.tokens(fmtTok(t[0] + t[1] + t[2] + t[3]), fmtTok(t[3])); }
+function modelShort(s) {
+  if (s.modelName) return s.modelName;
+  if (!s.model) return "";
+  const n = s.model.replace(/^claude-/, "");
+  return n.charAt(0).toUpperCase() + n.slice(1).replace(/-(\d+)-(\d+)$/, " $1.$2").replace(/-(\d+)$/, " $1");
+}
+// Screen labels for the waitingFor values in session files live in I18N.wait
+try { localStorage.removeItem("ccb-ack"); } catch (e) {}  // leftover data from the removed long-press dismiss
+// Running subagents: the larger of the server count from subagents files and pending Agent tool calls
+function agentsOf(s) { return Math.max(s.agents || 0, s.runningAgents || 0); }
+function classify(s, now) {
+  if (s.waitingFor || s.status === "waiting") return "ask";
+  if (s.status === "busy" || s.status === "shell" || agentsOf(s) > 0) return "busy";  // shell: the turn ended but background work is still running
+  const t = ts(s.since) || now;
+  return now - t < DONE_MS ? "done" : "rest";
+}
+
+function card(s, now) {
+  const a = link(s, el("a", "card " + s.cls));
+  const top = el("div", "top");
+  top.append(el("div", "name", s.name));
+  let st;
+  if (s.cls === "ask") {
+    const w = now - (ts(s.since) || now);
+    st = (T.wait[s.waitingFor] || (s.waitingFor ? T.ask + ": " + s.waitingFor : T.ask)) + ", " + (w < 60000 ? T.justNow : T.waiting(ago(w)));
+  }
+  else if (s.cls === "busy") {
+    const bg = s.status !== "busy";
+    const el_ms = now - ((bg ? ts(s.since) : ts(s.turnStartedAt) || ts(s.since)) || now);
+    st = T.working(bg) + (el_ms < 60000 ? T.justStarted : T.forX(ago(el_ms)));
+    if (agentsOf(s)) st += ", " + T.agents(agentsOf(s));
+  }
+  else st = T.done(ago(now - (ts(s.since) || now)));
+  top.append(el("div", "state", st));
+  a.append(top);
+
+  if (s.cls === "busy" && s.currentTool) {
+    let t = s.currentTool;
+    a.append(el("div", "main tool", t));
+  } else {
+    const body = s.cls !== "busy" && s.aiSummary ? s.aiSummary : s.cls === "busy" ? (s.lastText || s.awaySummary) : (s.awaySummary && ts(s.awayAt) > ts(s.lastTextAt) - 1000 ? s.awaySummary : (s.lastText || s.awaySummary));
+    if (body) a.append(el("div", "main", body));
+  }
+  if (s.lastPrompt) a.append(el("div", "prompt", s.lastPrompt));
+  if (s.error && s.cls !== "rest") a.append(el("div", "err", T.failed + s.error));
+
+  const meta = el("div", "meta");
+  if (s.permMode) meta.append(el("span", "mode " + (MODE_CLS[s.permMode] || ""), T.modes[s.permMode] || s.permMode));
+  const p = ctxPct(s);
+  if (p != null) {
+    const c = el("span", "ctx" + (p >= 80 ? " high" : p >= 50 ? " warn" : ""));
+    const bar = el("span", "bar"); const i = el("i"); i.style.width = Math.min(100, p) + "%"; bar.append(i);
+    c.append(bar, el("span", "", p + "%"));
+    meta.append(c);
+  }
+  const m = modelShort(s);
+  if (m) meta.append(el("span", "", m + (s.effort ? " " + s.effort : "")));
+  a.append(meta);
+  const info = el("div", "meta info");  // gray bottom row: last turn duration, cost, tokens, memory (numbers only)
+  if (s.cls !== "busy" && s.lastTurnSec) info.append(el("span", "", s.lastTurnSec < 60 ? T.sec(s.lastTurnSec) : ago(s.lastTurnSec * 1000)));
+  {  // cost (total tokens, output), e.g. $387.39 (307M, 2.7M)
+    const hasCost = typeof s.costUsd === "number" && s.costUsd > 0;
+    const t = Array.isArray(s.tokens) && s.tokens.some(x => x > 0) ? s.tokens : null;
+    const tk = t ? fmtTok(t[0] + t[1] + t[2] + t[3]) + ", " + fmtTok(t[3]) : "";
+    if (hasCost || t) info.append(el("span", "", (hasCost ? "$" + s.costUsd.toFixed(2) : "") + (hasCost && t ? " (" + tk + ")" : tk)));
+  }
+  if (s.rssMB) info.append(el("span", "", s.rssMB + "MB"));
+  if (info.childNodes.length) a.append(info);
+  return a;
+}
+
+function chip(s, now) {
+  const a = link(s, el("a", "chip"));
+  const p = ctxPct(s);
+  a.append(el("span", "", s.name), el("span", "", T.ago(ago(now - (ts(s.since) || now))) + (s.rssMB ? ", " + s.rssMB + "MB" : "")));
+  return a;
+}
+
+function section(id, title, list, render, gridCls) {
+  const box = document.getElementById(id);
+  box.textContent = "";
+  if (!list.length) return;
+  box.append(el("h2", "", title + " " + list.length));
+  const g = el("div", gridCls);
+  list.forEach(s => g.append(render(s)));
+  box.append(g);
+}
+
+function limitBar(label, o, winH) {
+  if (!o || typeof o.used_percentage !== "number") return null;
+  const d = el("div", "lim");
+  let reset = "", paceAt = null, proj = "";
+  if (o.resets_at && winH) {  // even-pace marker, and when the limit runs out at the current pace
+    const end = o.resets_at * 1000, win = winH * 3600000, f = (Date.now() - (end - win)) / win;
+    if (f > 0 && f < 1) {
+      paceAt = f * 100;
+      const u = o.used_percentage;
+      if (f > 0.1 && u > 0 && u < 100) {
+        const out = Date.now() + (100 - u) / (u / (Date.now() - (end - win)));
+        if (out < end) {
+          const t = new Date(out);
+          proj = T.runsOut(winH <= 5 ? t.getHours() + ":" + String(t.getMinutes()).padStart(2, "0") : T.atHour(T.days[t.getDay()], t.getHours()));
+        }
+      }
+    }
+  }
+  if (o.resets_at) {
+    const r = new Date(o.resets_at * 1000);
+    const left = r - Date.now();
+    reset = ", " + (left < 86400000 ? T.resetIn(ago(left)) : T.resetOn(r.getMonth() + 1, r.getDate()));
+  }
+  const head = el("div", "", label + " " + Math.round(o.used_percentage) + "%" + reset);
+  if (proj) { head.append(", "); head.append(el("span", "proj", proj)); }
+  d.append(head);
+  const bar = el("div", "bar"); const i = el("i"); i.style.width = Math.min(100, o.used_percentage) + "%";
+  if (paceAt != null) { const b = el("b"); b.style.left = paceAt + "%"; bar.append(b); }
+  if (o.used_percentage >= 80) i.style.background = "var(--ask)"; else if (o.used_percentage >= 50) i.style.background = "var(--done)";
+  bar.append(i); d.append(bar);
+  return d;
+}
+
+// one low note when a session finishes, two high notes when one needs you
+function tone(freq, at) {
+  const o = audioCtx.createOscillator(), g = audioCtx.createGain(), t0 = audioCtx.currentTime + at;
+  o.frequency.value = freq; g.gain.setValueAtTime(0.0001, t0);
+  g.gain.exponentialRampToValueAtTime(0.25, t0 + 0.02);
+  g.gain.exponentialRampToValueAtTime(0.0001, t0 + 0.4);
+  o.connect(g); g.connect(audioCtx.destination); o.start(t0); o.stop(t0 + 0.45);
+}
+function chime(kind) {
+  if (!soundOn || !audioCtx) return;
+  if (kind === "ask") { tone(988, 0); tone(1319, 0.18); } else tone(660, 0);
+}
+const REMIND_MS = 5 * 60000;  // chime again every 5 minutes while a session still needs you
+let lastAskChime = 0;
+
+async function tick() {
+  const foot = document.getElementById("foot");
+  if (document.getElementById("keybox").classList.contains("on")) return;  // do not poll while the key box is open
+  try {
+    const r = await fetch("/api/sessions", {cache: "no-store", headers: {"X-CCB-Key": ccbKey}});
+    if (r.status === 401) { document.getElementById("keybox").classList.add("on"); foot.textContent = T.keyReq; return; }
+    if (r.status === 429) { foot.className = "bad"; foot.textContent = T.blocked; return; }
+    const d = await r.json();
+    if (d.uiVer) {  // reload when index.html changes on the server
+      if (uiVer === null) uiVer = d.uiVer;
+      else if (d.uiVer !== uiVer) { location.reload(); return; }
+    }
+    const now = d.now;
+    const S = d.sessions;
+    let newAsk = false, newDone = false;
+    S.forEach(s => {
+      s.cls = classify(s, now);
+      const before = prevCls[s.id];
+      if (before && before !== s.cls) {
+        if (s.cls === "ask") newAsk = true;
+        else if (before === "busy" && s.cls === "done") newDone = true;
+      }
+      prevCls[s.id] = s.cls;
+    });
+    const anyAsk = S.some(s => s.cls === "ask");
+    if (newAsk || (anyAsk && lastAskChime && Date.now() - lastAskChime > REMIND_MS)) { chime("ask"); lastAskChime = Date.now(); }
+    else if (newDone) chime("done");
+    if (!anyAsk) lastAskChime = 0; else if (!lastAskChime) lastAskChime = Date.now();
+    const by = c => S.filter(s => s.cls === c);
+    const recent = (a, b) => (ts(b.since) || 0) - (ts(a.since) || 0);
+    const ask = by("ask").sort(recent), done = by("done").sort(recent);
+    const busy = by("busy").sort((a, b) => (ts(a.turnStartedAt) || 0) - (ts(b.turnStartedAt) || 0));
+    const rest = by("rest").sort(recent);
+
+    const counts = document.getElementById("counts"); counts.textContent = "";
+    [["ask", T.pills[0], ask.length], ["done", T.pills[1], done.length], ["busy", T.pills[2], busy.length], ["busy", T.pills[3], S.reduce((n, s) => n + agentsOf(s), 0)], ["", T.pills[4], S.length]]
+      .forEach(([c, l, n]) => { const p = el("span", "pill " + c); p.append(l + " "); p.append(el("b", "", String(n))); counts.append(p); });
+    const lim = document.getElementById("limits"); lim.textContent = "";
+    const L = d.limits || {};
+    [limitBar(T.lim5, L.five_hour, 5), limitBar(T.lim7, L.seven_day, 168)].forEach(x => x && lim.append(x));
+    if (d.mem) {  // host memory: sessions slow down or die when it fills up
+      const m = el("div", "lim");
+      m.append(el("div", "", T.mem(d.mem.pct, d.mem.swapPct)));
+      const bar = el("div", "bar"), i = el("i"); i.style.width = Math.min(100, d.mem.pct) + "%";
+      if (d.mem.pct >= 80 || d.mem.swapPct >= 50) i.style.background = "var(--ask)"; else if (d.mem.pct >= 65) i.style.background = "var(--done)";
+      bar.append(i); m.append(bar); lim.append(m);
+    }
+    if (d.api && typeof d.api.balance === "number") {  // estimated balance of the API key used for summaries
+      lim.append(el("div", "lim", T.api(d.api.balance.toFixed(2), d.api.today.toFixed(2))));
+    }
+    if (Array.isArray(d.tokensToday)) lim.append(el("div", "lim", T.today + tokText(d.tokensToday)));
+
+    section("secAsk", T.secAsk, ask, s => card(s, now), "grid");
+    section("secDone", T.secDone, done, s => card(s, now), "grid");
+    section("secBusy", T.secBusy, busy, s => card(s, now), "grid");
+    const DAY = 24 * 3600 * 1000, fresh = s => now - (ts(s.since) || now) < DAY;
+    section("secRest", T.secRest, rest.filter(fresh), s => chip(s, now), "rest");
+    section("secOld", T.secOld, rest.filter(s => !fresh(s)), s => chip(s, now), "rest");
+    const t = new Date();
+    foot.className = "";
+    const sec = d.sec || {};
+    const warn = (sec.badKey || sec.blocked) ? T.warn(sec.badKey || 0, sec.blocked || 0) : "";
+    if (warn) foot.className = "bad";
+    foot.textContent = warn + T.updated + t.getHours() + ":" + String(t.getMinutes()).padStart(2, "0") + ":" + String(t.getSeconds()).padStart(2, "0");
+    fit();
+    document.title = (ask.length + done.length ? "(" + (ask.length + done.length) + ") " : "") + T.tabTitle;
+  } catch (e) {
+    foot.className = "bad";
+    foot.textContent = T.lost;
+  }
+}
+
+// Fit one screen without scrolling: tighten when it overflows, then scale down if it still does
+function fit() {
+  // large screens (iPad mini and up) scale to fit; small screens scroll instead
+  const w = document.getElementById("wrap"), b = document.body, cs = getComputedStyle(b);
+  const small = innerWidth < 700 || innerHeight < 520;
+  const top = b.scrollTop;
+  const avail = b.clientHeight - parseFloat(cs.paddingTop) - parseFloat(cs.paddingBottom);
+  w.style.transform = ""; w.style.width = "";
+  b.classList.remove("dense");
+  let over = w.offsetHeight > avail;
+  if (over) b.classList.add("dense");
+  if (over && !small) {
+    let sc = 1;
+    for (let i = 0; i < 4 && w.offsetHeight * sc > avail; i++) {
+      sc = sc * avail / (w.offsetHeight * sc);
+      w.style.width = (100 / sc) + "%";
+      w.style.transform = "scale(" + sc + ")";
+    }
+  }
+  b.classList.toggle("scroll", over && small);
+  if (over && small) b.scrollTop = top;
+}
+window.addEventListener("resize", fit);
+// Block zooming: Safari pinch gestures, two-finger moves, and double taps
+["gesturestart", "gesturechange", "gestureend"].forEach(t => document.addEventListener(t, e => e.preventDefault(), {passive: false}));
+document.addEventListener("touchmove", e => { if (e.touches.length > 1 || e.scale && e.scale !== 1) e.preventDefault(); }, {passive: false});
+let lastTouchEnd = 0;
+document.addEventListener("touchend", e => { const t = Date.now(); if (t - lastTouchEnd < 350) e.preventDefault(); lastTouchEnd = t; }, {passive: false});
+
+// Keep awake: Wake Lock API over HTTPS; over http, loop a short silent video to stop auto-lock (the NoSleep.js trick)
+let keepVideo = null;
+function videoKeep(on) {
+  if (!keepVideo) {
+    keepVideo = document.createElement("video");
+    keepVideo.src = "/keepawake.mp4";
+    keepVideo.muted = true; keepVideo.loop = true;
+    keepVideo.setAttribute("playsinline", ""); keepVideo.setAttribute("muted", "");
+    keepVideo.style.cssText = "position:fixed;width:1px;height:1px;opacity:0.01;left:0;bottom:0;pointer-events:none;";
+    document.body.append(keepVideo);
+  }
+  if (on) return keepVideo.play().then(() => true).catch(() => false);
+  keepVideo.pause(); return Promise.resolve(false);
+}
+async function setWake(on) {
+  const b = document.getElementById("bWake");
+  let ok = false;
+  if (window.isSecureContext && "wakeLock" in navigator) {
+    try {
+      if (on) { wakeLock = await navigator.wakeLock.request("screen"); wakeLock.addEventListener("release", () => { wakeLock = null; }); ok = true; }
+      else if (wakeLock) { await wakeLock.release(); wakeLock = null; }
+    } catch (e) { ok = false; }
+  } else {
+    ok = await videoKeep(on);
+  }
+  wakeOn = on && ok;
+  b.textContent = wakeOn ? T.wakeOn : (on && !ok ? T.wakeFail : T.wakeOff);
+  b.classList.toggle("on", wakeOn);
+}
+// Sound and keep-awake settings are saved on this device and turned back on after reloads or relaunches.
+// iOS plays sound only after a user touch, so saved sound is actually enabled on the first touch.
+function pref(k, v) {
+  try { if (v === undefined) return localStorage.getItem(k) === "1"; localStorage.setItem(k, v ? "1" : "0"); } catch (e) {}
+  return false;
+}
+let wantWake = pref("ccb-wake");
+function setSound(on, beep) {
+  soundOn = on; pref("ccb-sound", on);
+  if (on && !audioCtx) { try { audioCtx = new (window.AudioContext || window.webkitAudioContext)(); } catch (e) {} }
+  if (audioCtx && audioCtx.state === "suspended") audioCtx.resume().catch(() => {});
+  const b = document.getElementById("bSound");
+  b.textContent = on ? T.soundOn : T.soundOff; b.classList.toggle("on", on);
+  if (on && beep) chime("done");
+}
+document.getElementById("bWake").onclick = () => { wantWake = !wakeOn; pref("ccb-wake", wantWake); setWake(wantWake); };
+document.getElementById("bSound").onclick = () => setSound(!soundOn, true);
+document.addEventListener("pointerdown", () => {  // apply saved settings on the first touch
+  if (soundOn && audioCtx && audioCtx.state === "suspended") audioCtx.resume().catch(() => {});
+  if (soundOn && !audioCtx) setSound(true, false);
+  if (wantWake && !wakeOn) setWake(true);
+}, true);
+document.addEventListener("visibilitychange", () => {
+  if (document.visibilityState === "visible") { tick(); if (wantWake) setWake(true); }
+});
+if (pref("ccb-sound")) setSound(true, false);
+if (wantWake) setWake(true);
+window.addEventListener("pageshow", tick);
+if ("serviceWorker" in navigator) navigator.serviceWorker.register("/sw.js").catch(() => {});
+tick(); setInterval(tick, POLL_MS);
+</script>
+</body>
+</html>
