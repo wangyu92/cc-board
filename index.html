@@ -642,14 +642,14 @@ function setSound(on, beep) {
   b.textContent = on ? T.soundOn : T.soundOff; b.classList.toggle("on", on);
   if (on && beep) chime("done");
 }
-document.getElementById("bWake").onclick = () => { wantWake = !wakeOn; pref("ccb-wake", wantWake); setWake(wantWake, true); };
+document.getElementById("bWake").onclick = () => { wantWake = !wakeOn; pref("ccb-wake", wantWake); setWake(wantWake, true).then(() => wakeLog("button")); };
 document.getElementById("bSound").onclick = () => setSound(!soundOn, true);
 // Apply saved settings on a touch. touchend and click count as a user gesture for Safari; pointerdown from a finger does not
 function onGesture(e) {
   if (e && e.target && e.target.closest && e.target.closest("#bWake")) return;  // the button handles itself
   if (soundOn && audioCtx && audioCtx.state === "suspended") audioCtx.resume().catch(() => {});
   if (soundOn && !audioCtx) setSound(true, false);
-  if (wantWake && !wakeOn) setWake(true);
+  if (wantWake && !wakeOn) setWake(true).then(() => wakeLog("tap-" + e.type));
 }
 ["touchend", "click"].forEach(t => document.addEventListener(t, onGesture, true));
 document.addEventListener("visibilitychange", () => {
