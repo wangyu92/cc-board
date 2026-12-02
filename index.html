@@ -584,30 +584,33 @@ function wakeButton(failed) {
   b.textContent = wakeOn ? T.wakeOn : (failed ? T.wakeFail : T.wakeOff);
   b.classList.toggle("on", wakeOn);
 }
+// Both methods run together: on iPadOS a Wake Lock can be granted and still not stop auto-lock
+// (seen with the board open and "Keep awake on"), so the silent video loop runs alongside it.
+// A 20-second check below re-requests whichever one the system dropped.
 async function setWake(on, manual) {
-  let ok = false;
   if (!on) {
-    if (wakeLock) { try { await wakeLock.release(); } catch (e) {} wakeLock = null; }
+    if (wakeLock) { const l = wakeLock; wakeLock = null; try { await l.release(); } catch (e) {} }
     await videoKeep(false);
-  } else if (wakeLock || (keepVideo && !keepVideo.paused)) {
-    ok = true;
-  } else {
-    if (window.isSecureContext && "wakeLock" in navigator) {
-      try {
-        const lock = await navigator.wakeLock.request("screen");
-        wakeLock = lock; ok = true;
-        lock.addEventListener("release", () => {
-          if (wakeLock !== lock) return;
-          wakeLock = null; wakeOn = false; wakeButton(false);
-          if (wantWake && document.visibilityState === "visible") setWake(true);
-        });
-      } catch (e) { ok = false; }
-    }
-    if (!ok) ok = await videoKeep(true);
+    wakeOn = false; wakeButton(false);
+    return;
   }
-  wakeOn = on && ok;
-  wakeButton(on && !ok && manual);
+  if (!wakeLock && window.isSecureContext && "wakeLock" in navigator) {
+    try {
+      const lock = await navigator.wakeLock.request("screen");
+      wakeLock = lock;
+      lock.addEventListener("release", () => {
+        if (wakeLock !== lock) return;
+        wakeLock = null;
+        if (wantWake && document.visibilityState === "visible") setWake(true);
+      });
+    } catch (e) {}
+  }
+  if (!keepVideo || keepVideo.paused) await videoKeep(true);
+  const ok = !!wakeLock || (keepVideo && !keepVideo.paused);
+  wakeOn = !!ok;
+  wakeButton(!ok && manual);
 }
+setInterval(() => { if (wantWake && document.visibilityState === "visible") setWake(true); }, 20000);
 // Sound and keep-awake settings are saved on this device and turned back on after reloads or relaunches.
 // iOS plays sound only after a user touch, so saved sound is actually enabled on the first touch.
 function pref(k, v) {
