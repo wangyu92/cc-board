@@ -10,7 +10,7 @@ Dark mode: [docs/screenshot-dark.png](docs/screenshot-dark.png). All sessions in
 
 ## What it shows
 
-- Sections: Needs you (red) > Just finished (2 h, orange) > Working (blue) > Idle (small chips).
+- Sections: Needs you (red) > Just finished (2 h by default, orange) > Working (blue) > Idle (small chips).
 - Needs-you cards say why the session is waiting (approval, an answer, an open dialog) and for how long.
 - Cards show the session name, the running tool, a one-line summary, the last prompt, the permission mode, context %, model and effort, cost and tokens, memory, and the number of running subagents.
 - The header shows counts, today's tokens, 5-hour and weekly limit bars (with when you would run out at the current pace), sound, and keep-awake.
@@ -53,6 +53,11 @@ The container uses `restart: unless-stopped`, so it comes back after a reboot. R
 | `CCB_AUTH` | `always` | When to require the access key (below) |
 | `CCB_LANG` | `en` | Default screen language and summary language (`en`, `ko`) |
 | `CCB_SUMMARY_MODEL` | `claude-opus-5-5` | Model for summaries |
+| `CCB_DONE_MIN` | `120` | Minutes a finished session stays in "Just finished" |
+| `CCB_OLD_HOURS` | `24` | Hours after which an idle session moves to "Idle, older" |
+| `CCB_REMIND_MIN` | `5` | Minutes between repeat chimes while a session needs you (`0` = once) |
+| `CCB_POLL_SEC` | `3` | Seconds between screen refreshes |
+| `CCB_AGENT_STALE_MIN` | `30` | Minutes without activity after which a subagent counts as finished |
 
 ## Access key and remote viewing
 
@@ -95,7 +100,7 @@ The memory bar reads Linux `/proc`, so it is missing on macOS. Start-on-boot is 
 1. `~/.claude/sessions/*.json`: session name, state (busy, shell, idle, waiting), why it is waiting, remote session ID. Dead pids are skipped.
 2. `~/.cache/cc-board/<sessionId>.json`: the statusline JSON saved by the hook (context %, cost, limits, model, effort). It may be missing while a session is quiet; context % is then estimated from the transcript.
 3. `~/.claude/projects/*/<sessionId>.jsonl`: the end of the transcript (last prompt, running tool, last reply, permission mode). `tokens.py` counts tokens incrementally (`~/.cache/cc-board/tokens.state`).
-4. `<sessionId>/subagents/`: running subagents and workflow agents. Agents with no activity for 30 minutes are not counted.
+4. `<sessionId>/subagents/`: running subagents and workflow agents. Agents with no activity for 30 minutes (`CCB_AGENT_STALE_MIN`) are not counted.
 
 Items 1 and 3 are undocumented Claude Code internals. If Claude Code changes their format, some values may go blank; the board is written to keep running anyway.
 
@@ -115,8 +120,9 @@ Items 1 and 3 are undocumented Claude Code internals. If Claude Code changes the
 ## Screen options
 
 - `?lang=en` or `?lang=ko` switches the language on that device and remembers it. Otherwise `CCB_LANG` decides.
+- `?open=app` opens sessions in the Claude desktop app, `?open=web` opens them on claude.ai. Saved on that device. By default a Mac uses the app and other devices use the web.
 - `?theme=a|c|0` picks another design; `?theme=auto` returns to the default (paper layout that follows dark mode).
-- Sound: two high notes when a session needs you, one low note when one finishes. While a session still needs you, it chimes again every 5 minutes. Browsers require one tap on the sound button before it can play.
+- Sound: two high notes when a session needs you, one low note when one finishes. While a session still needs you, it chimes again every 5 minutes (`CCB_REMIND_MIN`). Browsers require one tap on the sound button before it can play.
 
 ## License
 

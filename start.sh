@@ -23,6 +23,11 @@ CCB_PORT=8791
 CCB_AUTH=always
 CCB_LANG=en
 CCB_SUMMARY_MODEL=
+CCB_DONE_MIN=120
+CCB_OLD_HOURS=24
+CCB_REMIND_MIN=5
+CCB_POLL_SEC=3
+CCB_AGENT_STALE_MIN=30
 ENV
   echo "Created .env. To change settings, edit .env and run ./start.sh again."
 fi

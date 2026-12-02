@@ -10,7 +10,7 @@ English: [README.md](README.md)
 
 ## 보여 주는 것
 
-- 구역: 확인 필요(빨강) > 방금 끝남(2시간, 주황) > 작업 중(파랑) > 쉬는 중(작은 칩).
+- 구역: 확인 필요(빨강) > 방금 끝남(기본 2시간, 주황) > 작업 중(파랑) > 쉬는 중(작은 칩).
 - 확인 필요 카드: 승인 필요, 답 필요, 대화창 열림 등 기다리는 이유와 기다린 시간.
 - 카드: 세션 이름, 현재 도구, 한 줄 요약, 마지막 요청, 권한 모드, context %, 모델과 effort, 비용과 토큰, 메모리, 실행 중인 서브에이전트 수.
 - 화면 위쪽: 구역별 세션 수, 오늘 토큰, 5시간과 주간 한도 막대(지금 사용 속도로 계산한 소진 예상 시각), 소리, 화면 꺼짐 방지.
@@ -53,6 +53,11 @@ English: [README.md](README.md)
 | `CCB_AUTH` | `always` | 접속 키를 언제 요구할지(아래) |
 | `CCB_LANG` | `en` | 화면 기본 언어와 요약 언어(`en`, `ko`) |
 | `CCB_SUMMARY_MODEL` | `claude-opus-5-5` | 요약에 쓸 모델 |
+| `CCB_DONE_MIN` | `120` | 끝난 세션을 "방금 끝남"에 두는 시간(분) |
+| `CCB_OLD_HOURS` | `24` | 쉬는 세션을 마지막 구역으로 옮기는 기준(시간) |
+| `CCB_REMIND_MIN` | `5` | 확인 필요가 남아 있을 때 다시 울리는 간격(분, `0`이면 한 번만) |
+| `CCB_POLL_SEC` | `3` | 화면을 새로 고치는 간격(초) |
+| `CCB_AGENT_STALE_MIN` | `30` | 이 시간(분) 동안 기록이 없는 서브에이전트는 끝난 것으로 봅니다 |
 
 ## 접속 키와 외부 접속
 
@@ -95,7 +100,7 @@ CCB_AUTH=always python3 -I ~/cc-board/server.py
 1. `~/.claude/sessions/*.json`: 세션 이름, 상태(busy, shell, idle, waiting), 기다리는 이유, 원격 세션 ID. 프로세스가 종료된 세션은 건너뜁니다.
 2. `~/.cache/cc-board/<sessionId>.json`: statusline 스크립트가 저장한 JSON(context %, 비용, 한도, 모델, effort). 세션에 한동안 활동이 없으면 이 파일이 없을 수 있고, 이때 context %는 transcript로 어림합니다.
 3. `~/.claude/projects/*/<sessionId>.jsonl`: transcript 끝부분(마지막 요청, 현재 도구, 마지막 응답, 권한 모드). 토큰은 `tokens.py`가 읽은 위치부터 이어 읽어 셉니다(`~/.cache/cc-board/tokens.state`).
-4. `<sessionId>/subagents/`: 실행 중인 서브에이전트와 workflow 에이전트 수. 30분 넘게 기록이 없는 에이전트는 뺍니다.
+4. `<sessionId>/subagents/`: 실행 중인 서브에이전트와 workflow 에이전트 수. 30분(`CCB_AGENT_STALE_MIN`) 넘게 기록이 없는 에이전트는 뺍니다.
 
 1번과 3번은 Claude Code의 공개되지 않은 내부 파일입니다. Claude Code가 형식을 바꾸면 일부 값이 비어 보일 수 있지만, 상태판은 계속 작동합니다.
 
@@ -116,8 +121,9 @@ CCB_AUTH=always python3 -I ~/cc-board/server.py
 
 - 주소 끝 `?lang=ko` 또는 `?lang=en`으로 이 기기의 화면 언어를 바꾸고, 고른 언어를 이 기기에 저장합니다. 고른 적이 없으면 `CCB_LANG`을 따릅니다.
 
+- 주소 끝 `?open=app`으로 세션을 Claude 데스크톱 앱에서, `?open=web`으로 claude.ai에서 엽니다. 이 기기에 저장되고, 고른 적이 없으면 맥은 앱, 다른 기기는 웹으로 엽니다.
 - 주소 끝 `?theme=a|c|0`으로 다른 디자인을 고르고, `?theme=auto`로 기본(종이 배치, 다크 모드 따라감)으로 돌아옵니다.
-- 소리: 확인 필요가 되면 높은 음 두 번, 끝나면 낮은 음 하나. 확인 필요가 남아 있으면 5분마다 다시 울립니다. 브라우저 정책 때문에 화면의 소리 버튼을 한 번 눌러야 켜집니다.
+- 소리: 확인 필요가 되면 높은 음 두 번, 끝나면 낮은 음 하나. 확인 필요가 남아 있으면 5분(`CCB_REMIND_MIN`)마다 다시 울립니다. 브라우저 정책 때문에 화면의 소리 버튼을 한 번 눌러야 켜집니다.
 
 ## 라이선스
 

@@ -30,7 +30,6 @@ def _load_summarizer():
         print("summarizer off:", repr(e)[:200], flush=True)
 
 
-DONE_MS = 2 * 60 * 60 * 1000  # keep equal to the "just finished" window in index.html
 
 HOME = os.path.expanduser("~")
 SESS_DIR = os.path.join(HOME, ".claude", "sessions")
@@ -39,6 +38,26 @@ PROJ_DIR = os.path.join(HOME, ".claude", "projects")
 os.makedirs(SL_DIR, exist_ok=True)  # create the cache folder on first run
 LANG = "ko" if os.environ.get("CCB_LANG", "en").strip().lower().startswith("ko") else "en"  # default screen language and summary language
 HOST = os.environ.get("CCB_HOST", "127.0.0.1")
+
+
+def _num(name, default):
+    """Non-negative number from an environment variable, or the default if unset or invalid."""
+    try:
+        v = float(os.environ.get(name, "").strip() or default)
+        return v if v >= 0 else default
+    except ValueError:
+        print("%s is not a number, using %s" % (name, default), flush=True)
+        return default
+
+
+# Timing settings (see .env.example). The screen gets the same values through CONFIG.
+DONE_MIN = _num("CCB_DONE_MIN", 120)          # "just finished" lasts this long after a session ends
+OLD_HOURS = _num("CCB_OLD_HOURS", 24)         # idle sessions older than this move to the last section
+REMIND_MIN = _num("CCB_REMIND_MIN", 5)        # chime again this often while a session needs you (0 = once)
+POLL_SEC = max(1, _num("CCB_POLL_SEC", 3))    # screen refresh interval
+AGENT_STALE_MIN = _num("CCB_AGENT_STALE_MIN", 30)  # a subagent with no activity this long counts as finished
+DONE_MS = DONE_MIN * 60 * 1000
+CONFIG = json.dumps({"doneMin": DONE_MIN, "oldHours": OLD_HOURS, "remindMin": REMIND_MIN, "pollSec": POLL_SEC})
 PORT = int(os.environ.get("CCB_PORT", "8791"))
 HERE = os.path.dirname(os.path.abspath(__file__))
 STATIC = {
@@ -145,14 +164,14 @@ def _load(path):
         return None
 
 
-AGENT_STALE = 30 * 60  # an agent with no activity for this long counts as finished
+AGENT_STALE = AGENT_STALE_MIN * 60  # CCB_AGENT_STALE_MIN
 
 
 def running_agents(jp):
     """Number of subagents running now.
     Regular agents: running unless subagents/agent-*.meta.json has finished == true.
     Workflow agents: running if workflows/wf_*/journal.jsonl has a started entry but no result.
-    Only agents whose jsonl changed within 30 minutes count, to skip agents left behind by a crashed session."""
+    Only agents whose jsonl changed within CCB_AGENT_STALE_MIN count, to skip agents left behind by a crashed session."""
     sub = os.path.join(jp[:-len(".jsonl")], "subagents")
     now, n = time.time(), 0
     for f in glob.glob(os.path.join(sub, "agent-*.jsonl")):
@@ -424,7 +443,7 @@ class H(BaseHTTPRequestHandler):
             with open(os.path.join(HERE, name), "rb") as fh:
                 body = fh.read()
             if name == "index.html":  # default language for devices that have not picked one
-                body = body.replace(b"__CCB_LANG__", LANG.encode())
+                body = body.replace(b"__CCB_LANG__", LANG.encode()).replace(b"__CCB_CONFIG__", CONFIG.encode())
             self._send(200, body, ctype)
         else:
             self._send(404, "not found", "text/plain")

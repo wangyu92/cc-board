@@ -2,6 +2,7 @@
 <html lang="en" data-default-lang="__CCB_LANG__">
 <head>
 <meta charset="utf-8">
+<script type="application/json" id="ccb-config">__CCB_CONFIG__</script>
 <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="mobile-web-app-capable" content="yes">
@@ -248,7 +249,7 @@ const I18N = {
     resetIn: x => "resets in " + x, resetOn: (m, d) => "resets " + m + "/" + d,
     mem: (p, s) => "Memory " + p + "%, swap " + s + "%", api: (b, t) => "API balance $" + b + ", today $" + t, today: "Today ",
     pills: ["Ask", "Done", "Busy", "Agents", "All"],
-    secAsk: "Needs you", secDone: "Just finished", secBusy: "Working", secRest: "Idle, last 24h", secOld: "Idle, older",
+    secAsk: "Needs you", secDone: "Just finished", secBusy: "Working", secRest: "Idle, last {h}h", secOld: "Idle, older",
     keyReq: "Access key required", blocked: "Too many wrong keys, blocked for 15 minutes",
     warn: (k, b) => "Public access, 24h: wrong key " + k + ", blocked " + b + ".  ", updated: "Updated ", lost: "Server unreachable, retrying",
     wakeOn: "Keep awake on", wakeOff: "Keep awake off", wakeFail: "Keep awake failed", soundOn: "Sound on", soundOff: "Sound off",
@@ -269,7 +270,7 @@ const I18N = {
     resetIn: x => x + " 뒤 초기화", resetOn: (m, d) => m + "/" + d + " 초기화",
     mem: (p, s) => "메모리 " + p + "%, 스왑 " + s + "%", api: (b, t) => "API 잔액 $" + b + ", 오늘 $" + t, today: "오늘 ",
     pills: ["확인", "끝남", "작업", "에이전트", "전체"],
-    secAsk: "확인 필요", secDone: "방금 끝남", secBusy: "작업 중", secRest: "쉬는 중, 24시간 안", secOld: "쉬는 중, 24시간 넘음",
+    secAsk: "확인 필요", secDone: "방금 끝남", secBusy: "작업 중", secRest: "쉬는 중, {h}시간 안", secOld: "쉬는 중, {h}시간 넘음",
     keyReq: "접속 키 필요", blocked: "키를 여러 번 틀려 15분 동안 접속이 차단되었습니다",
     warn: (k, b) => "공개 주소 24시간: 틀린 키 " + k + "회, 차단 " + b + "회.  ", updated: "갱신 ", lost: "서버 연결 끊김, 다시 시도 중",
     wakeOn: "화면 유지 켜짐", wakeOff: "화면 유지 꺼짐", wakeFail: "화면 유지 실패", soundOn: "소리 켜짐", soundOff: "소리 꺼짐",
@@ -283,8 +284,11 @@ document.getElementById("keyin").placeholder = T.keyPh;
 document.getElementById("bSound").textContent = T.soundOff;
 document.getElementById("bWake").textContent = T.wakeOff;
 document.title = T.tabTitle;
-const DONE_MS = 2 * 60 * 60 * 1000;   // "just finished" for this long after a session ends
-const POLL_MS = 3000;
+// Timing settings come from the server's .env (CCB_DONE_MIN and others). Defaults apply when the page is opened without the server
+const CFG = Object.assign({doneMin: 120, oldHours: 24, remindMin: 5, pollSec: 3},
+  (function () { try { return JSON.parse(document.getElementById("ccb-config").textContent); } catch (e) { return {}; } })());
+const DONE_MS = CFG.doneMin * 60000;   // "just finished" for this long after a session ends
+const POLL_MS = Math.max(1, CFG.pollSec) * 1000;
 let prevCls = {};
 let uiVer = null;
 // Access key: show the input box when the server asks (CCB_AUTH). A ?key= value is saved and removed from the URL
@@ -321,8 +325,20 @@ function el(tag, cls, text) {
   if (text != null) e.textContent = text;
   return e;
 }
+// Where a card opens: ?open=app uses the Claude desktop app (claude:// link), ?open=web uses claude.ai in the browser.
+// The choice is saved on this device. Without one, a Mac opens the app and other devices open the web.
+// (iPadOS also reports "MacIntel", but it has touch points.)
+const OPEN_APP = (function () {
+  let o = new URLSearchParams(location.search).get("open");
+  try { if (o) localStorage.setItem("ccb-open", o); else o = localStorage.getItem("ccb-open"); } catch (e) {}
+  if (o === "app" || o === "web") return o === "app";
+  return /Mac/.test(navigator.platform) && !(navigator.maxTouchPoints > 1);
+})();
 function link(s, node) {
-  if (s.bridge) { node.href = "https://claude.ai/code/" + encodeURIComponent(s.bridge); node.target = "_blank"; node.rel = "noopener"; }
+  if (!s.bridge) return node;
+  const id = encodeURIComponent(s.bridge);
+  if (OPEN_APP) node.href = "claude://claude.ai/code/" + id;
+  else { node.href = "https://claude.ai/code/" + id; node.target = "_blank"; node.rel = "noopener"; }
   return node;
 }
 function ctxPct(s) {
@@ -473,7 +489,7 @@ function chime(kind) {
   if (!soundOn || !audioCtx) return;
   if (kind === "ask") { tone(988, 0); tone(1319, 0.18); } else tone(660, 0);
 }
-const REMIND_MS = 5 * 60000;  // chime again every 5 minutes while a session still needs you
+const REMIND_MS = CFG.remindMin * 60000;  // chime again this often while a session still needs you (0 = once)
 let lastAskChime = 0;
 
 async function tick() {
@@ -501,7 +517,7 @@ async function tick() {
       prevCls[s.id] = s.cls;
     });
     const anyAsk = S.some(s => s.cls === "ask");
-    if (newAsk || (anyAsk && lastAskChime && Date.now() - lastAskChime > REMIND_MS)) { chime("ask"); lastAskChime = Date.now(); }
+    if (newAsk || (anyAsk && REMIND_MS > 0 && lastAskChime && Date.now() - lastAskChime > REMIND_MS)) { chime("ask"); lastAskChime = Date.now(); }
     else if (newDone) chime("done");
     if (!anyAsk) lastAskChime = 0; else if (!lastAskChime) lastAskChime = Date.now();
     const by = c => S.filter(s => s.cls === c);
@@ -531,9 +547,9 @@ async function tick() {
     section("secAsk", T.secAsk, ask, s => card(s, now), "grid");
     section("secDone", T.secDone, done, s => card(s, now), "grid");
     section("secBusy", T.secBusy, busy, s => card(s, now), "grid");
-    const DAY = 24 * 3600 * 1000, fresh = s => now - (ts(s.since) || now) < DAY;
-    section("secRest", T.secRest, rest.filter(fresh), s => chip(s, now), "rest");
-    section("secOld", T.secOld, rest.filter(s => !fresh(s)), s => chip(s, now), "rest");
+    const OLD = CFG.oldHours * 3600 * 1000, fresh = s => now - (ts(s.since) || now) < OLD;
+    section("secRest", T.secRest.replace("{h}", CFG.oldHours), rest.filter(fresh), s => chip(s, now), "rest");
+    section("secOld", T.secOld.replace("{h}", CFG.oldHours), rest.filter(s => !fresh(s)), s => chip(s, now), "rest");
     const t = new Date();
     foot.className = "";
     const sec = d.sec || {};
@@ -591,20 +607,37 @@ function videoKeep(on) {
   if (on) return keepVideo.play().then(() => true).catch(() => false);
   keepVideo.pause(); return Promise.resolve(false);
 }
-async function setWake(on) {
+// Safari may refuse the Wake Lock without a recent touch (page load, return from lock screen) and releases it
+// whenever the page is hidden. So: fall back to the video when the lock is refused, re-request on release,
+// and show "failed" only when a tap did not work. An automatic attempt that fails waits for the next touch.
+function wakeButton(failed) {
   const b = document.getElementById("bWake");
+  b.textContent = wakeOn ? T.wakeOn : (failed ? T.wakeFail : T.wakeOff);
+  b.classList.toggle("on", wakeOn);
+}
+async function setWake(on, manual) {
   let ok = false;
-  if (window.isSecureContext && "wakeLock" in navigator) {
-    try {
-      if (on) { wakeLock = await navigator.wakeLock.request("screen"); wakeLock.addEventListener("release", () => { wakeLock = null; }); ok = true; }
-      else if (wakeLock) { await wakeLock.release(); wakeLock = null; }
-    } catch (e) { ok = false; }
+  if (!on) {
+    if (wakeLock) { try { await wakeLock.release(); } catch (e) {} wakeLock = null; }
+    await videoKeep(false);
+  } else if (wakeLock || (keepVideo && !keepVideo.paused)) {
+    ok = true;
   } else {
-    ok = await videoKeep(on);
+    if (window.isSecureContext && "wakeLock" in navigator) {
+      try {
+        const lock = await navigator.wakeLock.request("screen");
+        wakeLock = lock; ok = true;
+        lock.addEventListener("release", () => {
+          if (wakeLock !== lock) return;
+          wakeLock = null; wakeOn = false; wakeButton(false);
+          if (wantWake && document.visibilityState === "visible") setWake(true);
+        });
+      } catch (e) { ok = false; }
+    }
+    if (!ok) ok = await videoKeep(true);
   }
   wakeOn = on && ok;
-  b.textContent = wakeOn ? T.wakeOn : (on && !ok ? T.wakeFail : T.wakeOff);
-  b.classList.toggle("on", wakeOn);
+  wakeButton(on && !ok && manual);
 }
 // Sound and keep-awake settings are saved on this device and turned back on after reloads or relaunches.
 // iOS plays sound only after a user touch, so saved sound is actually enabled on the first touch.
@@ -621,7 +654,7 @@ function setSound(on, beep) {
   b.textContent = on ? T.soundOn : T.soundOff; b.classList.toggle("on", on);
   if (on && beep) chime("done");
 }
-document.getElementById("bWake").onclick = () => { wantWake = !wakeOn; pref("ccb-wake", wantWake); setWake(wantWake); };
+document.getElementById("bWake").onclick = () => { wantWake = !wakeOn; pref("ccb-wake", wantWake); setWake(wantWake, true); };
 document.getElementById("bSound").onclick = () => setSound(!soundOn, true);
 document.addEventListener("pointerdown", () => {  // apply saved settings on the first touch
   if (soundOn && audioCtx && audioCtx.state === "suspended") audioCtx.resume().catch(() => {});
