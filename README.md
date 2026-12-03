@@ -120,7 +120,7 @@ Items 1 and 3 are undocumented Claude Code internals. If Claude Code changes the
 ## Screen options
 
 - `?lang=en` or `?lang=ko` switches the language on that device and remembers it. Otherwise `CCB_LANG` decides.
-- `?open=app` opens sessions in the Claude desktop app, `?open=web` opens them on claude.ai. Saved on that device. By default a Mac uses the app and other devices use the web.
+- `?open=app` opens sessions in the Claude desktop app, `?open=web` opens them on claude.ai. Saved on that device. By default Mac and Windows use the app and other devices use the web.
 - `?theme=a|c|0` picks another design; `?theme=auto` returns to the default (paper layout that follows dark mode).
 - Sound: two high notes when a session needs you, one low note when one finishes. While a session still needs you, it chimes again every 5 minutes (`CCB_REMIND_MIN`). Browsers require one tap on the sound button before it can play.
 

@@ -318,13 +318,13 @@ function el(tag, cls, text) {
   return e;
 }
 // Where a card opens: ?open=app uses the Claude desktop app (claude:// link), ?open=web uses claude.ai in the browser.
-// The choice is saved on this device. Without one, a Mac opens the app and other devices open the web.
+// The choice is saved on this device. Without one, Mac and Windows open the app and other devices open the web.
 // (iPadOS also reports "MacIntel", but it has touch points.)
 const OPEN_APP = (function () {
   let o = new URLSearchParams(location.search).get("open");
   try { if (o) localStorage.setItem("ccb-open", o); else o = localStorage.getItem("ccb-open"); } catch (e) {}
   if (o === "app" || o === "web") return o === "app";
-  return /Mac/.test(navigator.platform) && !(navigator.maxTouchPoints > 1);
+  return /^Win/.test(navigator.platform) || (/Mac/.test(navigator.platform) && !(navigator.maxTouchPoints > 1));
 })();
 function link(s, node) {
   if (!s.bridge) return node;
