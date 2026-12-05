@@ -60,6 +60,7 @@ FLOW_EN = """You make the flow of a Claude Code session easy to follow. Given on
 - Output only the two lines."""
 FLOW = {"ko": FLOW_KO, "en": FLOW_EN}
 FLOW_CACHE = os.path.join(CACHE_DIR, "flows.json")
+FLOW_WORKERS = 4
 
 
 def make_client(key):
@@ -100,8 +101,13 @@ class Summarizer:
                 self.flows = json.load(fh)
         except Exception:
             pass
-        self.fq = queue.Queue()  # separate queue so opening a long flow does not delay card summaries
-        threading.Thread(target=self._flow_worker, daemon=True).start()
+        # Separate queue so flows do not delay card summaries. Priority 0 = a chat view someone has open,
+        # 1 = summarizing ahead in the background. Several workers run at once.
+        self.fq = queue.PriorityQueue()
+        self.fpend = {}  # hash -> queued priority
+        self.fseq = 0
+        for _ in range(FLOW_WORKERS):
+            threading.Thread(target=self._flow_worker, daemon=True).start()
 
     @staticmethod
     def _flow_input(prompt, replies):
@@ -110,7 +116,7 @@ class Summarizer:
         early = "\n---\n".join(r[:600] for r in replies[:-1])[-2500:]
         return prompt[:2500], (early + "\n---\n" + last) if early else last
 
-    def flow(self, sid, prompt, replies):
+    def flow(self, sid, prompt, replies, prio=0):
         """(ask, result) for one finished turn if cached; otherwise queue it and return None."""
         p, r = self._flow_input(prompt, replies)
         h = hashlib.sha1(("f2-" + self.lang + "\0" + p + "\0" + r).encode("utf-8")).hexdigest()
@@ -118,10 +124,15 @@ class Summarizer:
             c = self.flows.get(h)
             if c:
                 return c["a"], c["r"]
-            if h not in self.pending and self.failed.get(h, 0) < time.time():
-                self.pending.add(h)
-                self.fq.put((sid, h, p, r))
+            if self.fpend.get(h, 9) > prio and self.failed.get(h, 0) < time.time():
+                self.fpend[h] = prio  # queued again at the higher priority; the worker skips the copy already done
+                self.fseq += 1
+                self.fq.put((prio, self.fseq, sid, h, p, r))
         return None
+
+    def flow_queued(self):
+        with self.lock:
+            return len(self.fpend)
 
     def _hash(self, prompt, text):
         tag = "v2" if self.lang == "ko" else "v2-" + self.lang  # ko keeps the old hash so existing summaries stay valid
@@ -162,7 +173,11 @@ class Summarizer:
 
     def _flow_worker(self):
         while True:
-            sid, h, prompt, text = self.fq.get()
+            _, _, sid, h, prompt, text = self.fq.get()
+            with self.lock:
+                if h in self.flows or h not in self.fpend:
+                    continue
+                self.fpend[h] = -1  # in progress: not queued again
             res, err, usage = None, None, None
             try:
                 if self.lang == "ko":
@@ -180,7 +195,7 @@ class Summarizer:
             except Exception as e:
                 err = "flow: " + repr(e)[:200]
             with self.lock:
-                self.pending.discard(h)
+                self.fpend.pop(h, None)
                 if not res:
                     self.failed[h] = time.time() + 600
                 else:

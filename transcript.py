@@ -214,14 +214,17 @@ def _turns(path, limit):
                     continue
                 text = "\n".join(x for x in texts if x and not _is_command(x) and not x.startswith("[Request interrupted")).strip()
                 if text:
-                    out.append({"at": d.get("timestamp"), "prompt": text[:6000], "replies": [], "tools": 0,
+                    out.append({"at": d.get("timestamp"), "prompt": text[:2500], "replies": [], "tools": 0,
                                 "notice": text.startswith("<task-notification")})  # a background task reporting back, not the user
                     del out[:-200]
             elif out:
                 for b in c if isinstance(c, list) else []:
                     if isinstance(b, dict) and b.get("type") == "text" and b.get("text", "").strip():
-                        out[-1]["replies"].append(b["text"][:8000])
-                        del out[-1]["replies"][:-20]
+                        rs = out[-1]["replies"]
+                        if rs:  # only the last reply is kept long; earlier ones are cut as the summarizer cuts them
+                            rs[-1] = rs[-1][:600]
+                        rs.append(b["text"][:5000])
+                        del rs[:-20]
                     elif isinstance(b, dict) and b.get("type") == "tool_use":
                         out[-1]["tools"] += 1
     if len(_TURNS) > 50:  # forget files not asked for in a while

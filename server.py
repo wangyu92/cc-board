@@ -343,11 +343,34 @@ def _clip(text, n):
     return text if len(text) <= n else text[: n - 1] + "\u2026"
 
 
+def _prewarm_flows():
+    """Summarize finished turns of every live session ahead of time, so the chat view opens with summaries ready.
+    Runs at low priority behind an open chat view; each turn is summarized once and cached."""
+    time.sleep(10)
+    while True:
+        try:
+            if SUM:
+                live = _live_status()
+                jobs = [(sid, _find_jsonl(sid)) for sid in live if sid]
+                jobs = [(sid, jp) for sid, jp in jobs if jp]
+                jobs.sort(key=lambda x: -os.path.getmtime(x[1]))  # recently active sessions first
+                for sid, jp in jobs:
+                    ts = transcript.turns(jp)
+                    for t in reversed(ts[:-1] if live[sid] == "busy" else ts):
+                        SUM.flow(sid, t["prompt"], t["replies"], prio=1)
+        except Exception as e:
+            print("prewarm:", repr(e)[:200], flush=True)
+        time.sleep(20)
+
+
 def flow(sid, jp, busy):
     """The session as a list of request/result pairs. Finished turns are summarized by the API (cached);
     the running turn and turns still waiting for a summary show shortened original text."""
     out = []
     ts = transcript.turns(jp)
+    if SUM:  # queue the newest turns first
+        for t in reversed(ts[:-1] if busy else ts):
+            SUM.flow(sid, t["prompt"], t["replies"])
     for i, t in enumerate(ts):
         running = busy and i == len(ts) - 1
         r = SUM.flow(sid, t["prompt"], t["replies"]) if SUM and not running else None
@@ -510,4 +533,5 @@ if __name__ == "__main__":
     srv = ThreadingHTTPServer((HOST, PORT), H)
     print("cc-board on http://%s:%d (auth=%s, lang=%s)" % (HOST, PORT, AUTH_MODE, LANG), flush=True)
     threading.Thread(target=_load_summarizer, daemon=True).start()
+    threading.Thread(target=_prewarm_flows, daemon=True).start()
     srv.serve_forever()
