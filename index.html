@@ -82,7 +82,7 @@ body { position:fixed; inset:0; overflow-y:auto; -webkit-overflow-scrolling:touc
   .lim { min-width:130px; }
 }
 /* Reply sheet (CCB_SEND): types text into the session's terminal */
-.reply { margin-left:auto; font:inherit; font-size:12px; color:var(--sub); background:none; border:1px solid var(--line); border-radius:6px; padding:1px 8px; cursor:pointer; }
+.reply { margin-left:auto; font-size:13px; color:var(--sub); border:1px solid var(--line); border-radius:6px; padding:4px 12px; cursor:pointer; -webkit-user-select:none; user-select:none; }
 #sheet { position:fixed; left:0; right:0; bottom:0; display:none; z-index:8; background:var(--card); border-top:1px solid var(--line);
   box-shadow:0 -6px 24px rgba(0,0,0,.18); padding:12px 14px calc(env(safe-area-inset-bottom) + 12px); }
 #sheet.on { display:block; }
@@ -423,8 +423,7 @@ function card(s, now) {
   const m = modelShort(s);
   if (m) meta.append(el("span", "", m + (s.effort ? " " + s.effort : "")));
   if (canSend && s.tmux) {
-    const rb = el("button", "reply", T.reply); rb.type = "button";
-    rb.addEventListener("click", e => { e.preventDefault(); e.stopPropagation(); openSheet(s); });
+    const rb = el("span", "reply", T.reply); rb.dataset.sid = s.id; rb.setAttribute("role", "button");
     meta.append(rb);
   }
   a.append(meta);
@@ -514,7 +513,7 @@ async function tick() {
     if (r.status === 401) { document.getElementById("keybox").classList.add("on"); foot.textContent = T.keyReq; return; }
     if (r.status === 429) { foot.className = "bad"; foot.textContent = T.blocked; return; }
     const d = await r.json();
-    canSend = !!d.canSend;
+    canSend = !!d.canSend; lastSessions = d.sessions || [];
     if (d.uiVer) {  // reload when index.html changes on the server
       if (uiVer === null) uiVer = d.uiVer;
       else if (d.uiVer !== uiVer) { location.reload(); return; }
@@ -585,7 +584,19 @@ let lastTouchEnd = 0;
 document.addEventListener("touchend", e => { const t = Date.now(); if (t - lastTouchEnd < 350) e.preventDefault(); lastTouchEnd = t; }, {passive: false});
 
 // Reply sheet: sends text to /api/send, which types it into the session's tmux pane (server setting CCB_SEND)
-let canSend = false, sheetId = null;
+let canSend = false, sheetId = null, lastSessions = [];
+// The reply button sits inside the card link and the cards are redrawn every few seconds, so a listener on the
+// button itself can miss and let the link open Claude. One capture listener on the document catches every tap.
+function replyTarget(e) { return e.target && e.target.closest ? e.target.closest(".reply") : null; }
+["touchend", "click"].forEach(t => document.addEventListener(t, e => {
+  const rb = replyTarget(e);
+  if (!rb) return;
+  e.preventDefault(); e.stopPropagation();
+  if (t === "click" || !document.getElementById("sheet").classList.contains("on")) {
+    const s = lastSessions.find(x => x.id === rb.dataset.sid);
+    if (s) openSheet(s);
+  }
+}, true));
 function openSheet(s) {
   sheetId = s.id;
   document.getElementById("sName").textContent = s.name;
