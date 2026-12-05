@@ -60,10 +60,11 @@ a.card.busy { border-left-color:var(--busy); }
 .ctx.warn .bar i { background:var(--done); } .ctx.high .bar i { background:var(--ask); }
 .ctx.warn, .ctx.high { color:var(--text); }
 .rest { display:grid; grid-template-columns:repeat(auto-fill, minmax(200px, 1fr)); gap:8px; }
-a.chip { display:flex; justify-content:space-between; gap:8px; text-decoration:none; color:var(--sub);
+a.chip { display:flex; justify-content:space-between; align-items:center; gap:8px; text-decoration:none; color:var(--sub);
   background:var(--card2); border-radius:10px; padding:9px 11px; font-size:13.5px; }
-a.chip span:first-child { color:var(--text); overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
-a.chip span:last-child { color:var(--dim); white-space:nowrap; font-size:12px; }
+a.chip .cname { flex:1; min-width:0;  color:var(--text); overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+a.chip .chatbtn { margin-left:0; font-size:12px; padding:1px 8px; }
+a.chip .cinfo { color:var(--dim); white-space:nowrap; font-size:12px; }
 .empty { color:var(--dim); font-size:13px; padding:4px 2px; }
 /* Fixed text size; the page scrolls when it does not fit (scaling to fit made the text size jump) */
 html, body { height:100%; overflow:hidden; overscroll-behavior:none; touch-action:pan-y; }
@@ -468,7 +469,8 @@ function card(s, now) {
 function chip(s, now) {
   const a = link(s, el("a", "chip"));
   const p = ctxPct(s);
-  a.append(el("span", "", s.name), el("span", "", T.ago(ago(now - (ts(s.since) || now))) + (s.rssMB ? ", " + s.rssMB + "MB" : "")));
+  const cb = el("span", "chatbtn", T.chat); cb.dataset.sid = s.id; cb.setAttribute("role", "button");
+  a.append(el("span", "cname", s.name), el("span", "cinfo", T.ago(ago(now - (ts(s.since) || now))) + (s.rssMB ? ", " + s.rssMB + "MB" : "")), cb);
   return a;
 }
 
