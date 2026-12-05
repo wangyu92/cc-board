@@ -1,0 +1,13 @@
+# Optional reply box. Enable it by adding these lines to .env, then run ./start.sh:
+#   CCB_SEND=local
+#   CCB_TMUX_DIR=/tmp/tmux-1000        (the folder of your tmux socket: ${TMUX_TMPDIR:-/tmp}/tmux-$(id -u))
+#   COMPOSE_FILE=docker-compose.yml:docker-compose.send.yml
+# The server then types replies into each session's tmux pane, so the session runs them like terminal input.
+# This file is separate because mounting a socket folder that does not exist would make Docker create it as root,
+# which breaks tmux for your user.
+services:
+  cc-board:
+    environment:
+      CCB_SEND: ${CCB_SEND:-local}
+    volumes:
+      - ${CCB_TMUX_DIR:?set CCB_TMUX_DIR in .env}:${CCB_TMUX_DIR}

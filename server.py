@@ -6,7 +6,7 @@ It merges three data sources.
 2. ~/.cache/cc-board/*.json   : copies of the statusline JSON (context %, cost, plan limits, model, effort)
 3. ~/.claude/projects/*/<id>.jsonl : end of the transcript (summary, last prompt, running tool, last reply)
 """
-import glob, hmac, json, os, secrets, sys, threading, time
+import glob, hmac, json, os, re, secrets, sys, threading, time
 from http.server import ThreadingHTTPServer, BaseHTTPRequestHandler
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))  # find sibling modules even under python -I
@@ -79,6 +79,11 @@ STATIC = {
 #          localhost (such as Tailscale userspace). Use it only if your proxy always sets one of those headers.
 #   off: never ask for a key. Only on a network you trust.
 AUTH_MODE = os.environ.get("CCB_AUTH", "always").strip().lower()
+# Reply box: types text into a session's tmux pane. off (default) | local (only direct connections, not through a
+# reverse proxy) | on (anyone with the key). Text sent this way runs in that session, so keep it off unless needed.
+SEND_MODE = os.environ.get("CCB_SEND", "off").strip().lower()
+if SEND_MODE not in ("off", "local", "on"):
+    sys.exit("CCB_SEND must be off, local, or on (got %r)" % SEND_MODE)
 if AUTH_MODE not in ("always", "local", "off"):
     sys.exit("CCB_AUTH must be always, local, or off (got %r)" % AUTH_MODE)
 KEY_FILE = os.path.join(HOME, ".config", "cc-board", "key")
@@ -321,6 +326,44 @@ def _wants_summary(s):
     return not s.get("fresh", True) and s.get("status") == "idle" and t is not None and time.time() * 1000 - t < DONE_MS
 
 
+_PANE = re.compile(r"(%\d+)$")
+_send_at = {}
+
+
+def send_text(sid, text):
+    """Type text into the tmux pane of session sid and press Enter. Returns (status, message)."""
+    import subprocess
+    text = " ".join(str(text).replace("\r", "\n").split("\n")).strip()
+    if not text or len(text) > 4000:
+        return 400, "empty or too long"
+    now = time.time()
+    if now - _send_at.get(sid, 0) < 1:
+        return 429, "too fast"
+    for f in glob.glob(os.path.join(SESS_DIR, "*.json")):
+        d = _load(f)
+        if not d or d.get("sessionId") != sid:
+            continue
+        pid = d.get("pid")
+        m = _PANE.search(str(d.get("tmux") or ""))
+        if not isinstance(pid, int) or not alive(pid) or not m:
+            return 409, "session has no tmux pane"
+        pane = m.group(1)
+        try:  # make sure the pane still runs this session (pane ids are reused after a pane closes)
+            r = subprocess.run(["tmux", "display-message", "-p", "-t", pane, "#{pane_pid}"], capture_output=True, text=True, timeout=5)
+            if r.returncode != 0 or r.stdout.strip() != str(pid):
+                return 409, "tmux pane does not match the session"
+            subprocess.run(["tmux", "send-keys", "-t", pane, "-l", "--", text], check=True, timeout=5)
+            time.sleep(0.15)
+            subprocess.run(["tmux", "send-keys", "-t", pane, "Enter"], check=True, timeout=5)
+        except FileNotFoundError:
+            return 501, "tmux is not available to the server"
+        except (subprocess.SubprocessError, OSError) as e:
+            return 500, "tmux failed: %s" % str(e)[:100]
+        _send_at[sid] = now
+        return 200, "sent"
+    return 404, "session not found"
+
+
 def snapshot():
     out, limits, limits_at = [], None, 0
     for f in glob.glob(os.path.join(SL_DIR, "*.json")):
@@ -430,6 +473,36 @@ class H(BaseHTTPRequestHandler):
         self.send_header("X-Content-Type-Options", "nosniff")
         super().end_headers()
 
+    def _can_send(self):
+        if SEND_MODE == "off":
+            return False
+        if SEND_MODE == "on":
+            return True
+        fwd = self.headers.get("X-Real-IP") or self.headers.get("X-Forwarded-For")
+        return not fwd and self.client_address[0] in ("127.0.0.1", "::1", "::ffff:127.0.0.1")
+
+    def do_POST(self):
+        path = self.path.split("?", 1)[0]
+        if path != "/api/send":
+            return self._send(404, "not found", "text/plain")
+        bad = self._auth()
+        if bad:
+            return self._send(bad[0], bad[1], "text/plain")
+        if not self._can_send():
+            return self._send(403, "sending is off", "text/plain")
+        # Block cross-site posts: JSON only (forces a CORS preflight, which this server never approves) and same origin
+        origin = self.headers.get("Origin", "")
+        if not self.headers.get("Content-Type", "").startswith("application/json") or \
+                (origin and origin.split("://", 1)[-1] != self.headers.get("Host", "")):
+            return self._send(403, "bad request origin", "text/plain")
+        try:
+            n = int(self.headers.get("Content-Length", "0"))
+            req = json.loads(self.rfile.read(min(n, 20000)) or b"{}")
+        except (ValueError, OSError):
+            return self._send(400, "bad json", "text/plain")
+        code, msg = send_text(str(req.get("id", "")), req.get("text", ""))
+        self._send(code, msg, "text/plain; charset=utf-8")
+
     def do_GET(self):
         path = self.path.split("?", 1)[0]
         if path.startswith("/api/"):
@@ -437,7 +510,9 @@ class H(BaseHTTPRequestHandler):
             if bad:
                 return self._send(bad[0], bad[1], "text/plain")
         if path == "/api/sessions":
-            self._send(200, json.dumps(snapshot(), ensure_ascii=False), "application/json; charset=utf-8")
+            snap = snapshot()
+            snap["canSend"] = self._can_send()
+            self._send(200, json.dumps(snap, ensure_ascii=False), "application/json; charset=utf-8")
         elif path in STATIC:
             name, ctype = STATIC[path]
             with open(os.path.join(HERE, name), "rb") as fh:
@@ -451,6 +526,6 @@ class H(BaseHTTPRequestHandler):
 
 if __name__ == "__main__":
     srv = ThreadingHTTPServer((HOST, PORT), H)
-    print("cc-board on http://%s:%d (auth=%s, lang=%s)" % (HOST, PORT, AUTH_MODE, LANG), flush=True)
+    print("cc-board on http://%s:%d (auth=%s, lang=%s, send=%s)" % (HOST, PORT, AUTH_MODE, LANG, SEND_MODE), flush=True)
     threading.Thread(target=_load_summarizer, daemon=True).start()
     srv.serve_forever()

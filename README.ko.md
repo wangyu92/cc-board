@@ -81,6 +81,25 @@ English: [README.md](README.md)
 - 마지막 요청과 응답 원문을 Anthropic API로 보내며 API 요금이 듭니다. 같은 응답은 한 번만 요약하고, 호출과 토큰 수는 `~/.cache/cc-board/summary.log`에 남습니다.
 - 화면 위쪽에 잔액을 보이려면 `~/.cache/cc-board/balance.json`에 `{"balance": 12.34, "at": "2026-12-01 09:00:00"}`처럼 Console 잔액과 그 시각을 적습니다. 그 뒤 요약 비용을 빼서 보여 줍니다.
 
+## 답장 칸 (선택, 기본은 꺼짐)
+
+`CCB_SEND`를 켜면 카드마다 답장 버튼이 생깁니다. 보낸 글은 그 세션의 tmux 창에 입력되고 Enter까지 눌립니다. 터미널에서 직접 친 것과 같습니다. tmux 안에서 띄운 세션에만 보낼 수 있습니다.
+
+세션은 입력받은 글대로 움직이므로, 상태판을 쓸 수 있는 사람은 세션을 조종할 수 있게 됩니다. 필요할 때만 켭니다.
+
+- `CCB_SEND=local`: 직접 접속(localhost, Tailscale userspace의 tailnet 접속)에서만 보낼 수 있습니다. 리버스 프록시를 거친 요청은 보낼 수 없습니다.
+- `CCB_SEND=on`: 접속 키가 있으면 어디서든 보낼 수 있습니다.
+
+켜려면 `.env`에 아래를 넣고 `./start.sh`를 실행합니다.
+
+```
+CCB_SEND=local
+CCB_TMUX_DIR=/tmp/tmux-1000
+COMPOSE_FILE=docker-compose.yml:docker-compose.send.yml
+```
+
+`CCB_TMUX_DIR`는 tmux 소켓이 있는 폴더입니다(`${TMUX_TMPDIR:-/tmp}/tmux-$(id -u)`). 서버는 입력하기 전에 그 창에서 아직 해당 세션이 돌고 있는지 확인하고, 다른 사이트에서 보낸 요청은 거절합니다.
+
 ## 가짜 데이터로 미리 보기
 
 `python3 docs/demo.py --lang ko`를 실행하면 `~/.claude`를 읽지 않고 가짜 세션으로 상태판을 `http://127.0.0.1:8799`에 보여 줍니다. 스크린숏도 이 방법으로 찍었습니다.
@@ -116,6 +135,7 @@ CCB_AUTH=always python3 -I ~/cc-board/server.py
 | `hooks/statusline-tee.sh` | statusline JSON 저장 |
 | `docs/demo.py` | 가짜 세션을 보여 주는 미리 보기 서버 |
 | `start.sh`, `docker-compose.yml`, `Dockerfile` | 실행 |
+| `docker-compose.send.yml` | 답장 칸용 추가 마운트(선택) |
 
 ## 화면 옵션
 

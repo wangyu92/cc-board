@@ -45,6 +45,11 @@ if [ ! -s "$key" ]; then
 fi
 [ -s "$CCB_HOME/.config/anthropic/api_key" ] || echo "Summaries off: no $CCB_HOME/.config/anthropic/api_key (optional)."
 
+# Reply box: the tmux socket folder must exist, or Docker would create it as root and break tmux
+if [ "${CCB_SEND:-off}" != "off" ] && [ ! -d "${CCB_TMUX_DIR:-/nonexistent}" ]; then
+  echo "CCB_SEND is on but CCB_TMUX_DIR (${CCB_TMUX_DIR:-unset}) does not exist. Start tmux first or fix .env." >&2
+  exit 1
+fi
 docker compose up -d --build --force-recreate
 # The first start can take tens of seconds on slow disks; wait until the port answers (skipped without curl)
 if command -v curl >/dev/null 2>&1; then
