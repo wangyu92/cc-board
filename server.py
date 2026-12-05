@@ -325,12 +325,41 @@ _SID = re.compile(r"^[A-Za-z0-9-]{8,64}$")
 
 
 def _live_ids():
-    ids = set()
+    return set(_live_status())
+
+
+def _live_status():
+    """{session id: registry status} for sessions whose process is alive."""
+    st = {}
     for f in glob.glob(os.path.join(SESS_DIR, "*.json")):
         d = _load(f)
         if d and isinstance(d.get("pid"), int) and alive(d["pid"]):
-            ids.add(d.get("sessionId"))
-    return ids
+            st[d.get("sessionId")] = d.get("status")
+    return st
+
+
+def _clip(text, n):
+    text = " ".join(str(text).split())
+    return text if len(text) <= n else text[: n - 1] + "\u2026"
+
+
+def flow(sid, jp, busy):
+    """The session as a list of request/result pairs. Finished turns are summarized by the API (cached);
+    the running turn and turns still waiting for a summary show shortened original text."""
+    out = []
+    ts = transcript.turns(jp)
+    for i, t in enumerate(ts):
+        running = busy and i == len(ts) - 1
+        r = SUM.flow(sid, t["prompt"], t["replies"]) if SUM and not running else None
+        item = {"at": t["at"], "tools": t["tools"], "running": running, "done": bool(r), "notice": t.get("notice", False)}
+        if r:
+            item["ask"], item["res"] = r
+        else:
+            m = re.search(r"<summary>(.*?)</summary>", t["prompt"], re.S) if item["notice"] else None
+            item["ask"] = _clip(m.group(1) if m else t["prompt"], 120)
+            item["res"] = _clip(t["replies"][-1], 160) if t["replies"] else ""
+        out.append(item)
+    return out
 
 
 def snapshot():
@@ -457,6 +486,15 @@ class H(BaseHTTPRequestHandler):
             if not jp:
                 return self._send(404, "session not found", "text/plain")
             self._send(200, json.dumps({"messages": transcript.conversation(jp)}, ensure_ascii=False), "application/json; charset=utf-8")
+        elif path == "/api/flow":  # the session as summarized request/result pairs, for the chat view
+            from urllib.parse import parse_qs
+            sid = parse_qs(self.path.split("?", 1)[1] if "?" in self.path else "").get("id", [""])[0]
+            live = _live_status() if _SID.match(sid) else {}
+            jp = _find_jsonl(sid) if sid in live else None
+            if not jp:
+                return self._send(404, "session not found", "text/plain")
+            body = {"turns": flow(sid, jp, live[sid] == "busy"), "summaries": SUM is not None}
+            self._send(200, json.dumps(body, ensure_ascii=False), "application/json; charset=utf-8")
         elif path in STATIC:
             name, ctype = STATIC[path]
             with open(os.path.join(HERE, name), "rb") as fh:

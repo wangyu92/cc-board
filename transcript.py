@@ -1,5 +1,5 @@
 """Read the end of a session transcript (jsonl) and extract what the board shows."""
-import json, os, re
+import json, os, re, threading
 
 TAIL_BYTES = 1_500_000
 
@@ -168,4 +168,64 @@ def conversation(path, limit=60):
                         out[-1]["n"] = out[-1].get("n", 1) + 1
                     else:
                         out.append({"role": "tool", "text": label, "at": at, "n": 1})
+    return out[-limit:]
+
+
+
+_TURNS_LOCK = threading.Lock()
+_TURNS = {}  # path -> {"off": bytes read, "turns": [...]}; the whole file is read once, then only new lines
+
+
+def turns(path, limit=40):
+    with _TURNS_LOCK:
+        return [dict(t, replies=list(t["replies"])) for t in _turns(path, limit)]
+
+
+def _turns(path, limit):
+    """Request/answer pairs for the flow view: [{"at", "prompt", "replies": [text...], "tools"}].
+    A turn starts at each prompt and collects Claude's text replies and tool-call count until the next prompt."""
+    st = _TURNS.get(path)
+    size = os.path.getsize(path)
+    if st is None or size < st["off"]:
+        st = _TURNS[path] = {"off": 0, "turns": []}
+    out = st["turns"]
+    with open(path, "rb") as fh:
+        fh.seek(st["off"])
+        for raw in fh:
+            if not raw.endswith(b"\n"):  # a line still being written is read next time
+                break
+            st["off"] += len(raw)
+            if b'"type":"tool_result"' in raw or not (b'"type":"user"' in raw or b'"type":"assistant"' in raw):
+                continue
+            try:
+                d = json.loads(raw)
+            except ValueError:
+                continue
+            t = d.get("type")
+            if t not in ("user", "assistant") or d.get("isSidechain") or d.get("isMeta") or d.get("isCompactSummary"):
+                continue
+            c = (d.get("message") or {}).get("content")
+            if t == "user":
+                if isinstance(c, str):
+                    texts = [c]
+                elif isinstance(c, list):
+                    texts = [b.get("text", "") for b in c if isinstance(b, dict) and b.get("type") == "text"]
+                else:
+                    continue
+                text = "\n".join(x for x in texts if x and not _is_command(x) and not x.startswith("[Request interrupted")).strip()
+                if text:
+                    out.append({"at": d.get("timestamp"), "prompt": text[:6000], "replies": [], "tools": 0,
+                                "notice": text.startswith("<task-notification")})  # a background task reporting back, not the user
+                    del out[:-200]
+            elif out:
+                for b in c if isinstance(c, list) else []:
+                    if isinstance(b, dict) and b.get("type") == "text" and b.get("text", "").strip():
+                        out[-1]["replies"].append(b["text"][:8000])
+                        del out[-1]["replies"][:-20]
+                    elif isinstance(b, dict) and b.get("type") == "tool_use":
+                        out[-1]["tools"] += 1
+    if len(_TURNS) > 50:  # forget files not asked for in a while
+        for k in list(_TURNS)[:-50]:
+            del _TURNS[k]
+    _TURNS[path] = _TURNS.pop(path)
     return out[-limit:]

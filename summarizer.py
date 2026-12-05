@@ -38,6 +38,29 @@ SYSTEM_EN = """You write the card text for a Claude Code session status board. G
 - Output only the summary line."""
 SYSTEM = {"ko": SYSTEM_KO, "en": SYSTEM_EN}
 
+FLOW_KO = """너는 Claude Code 세션의 흐름을 한눈에 보이게 정리한다. 사용자의 요청 하나와 그 요청에 대한 Claude의 응답들을 받아 두 줄을 쓴다.
+
+- 첫 줄은 "요청: "으로 시작하고, 사용자가 무엇을 시켰거나 물었는지 쓴다. 예: "요청: 사용자가 팬 소음 원인을 조사하라고 함", "요청: 사용자가 가격 부분만 다시 보라고 함".
+- 둘째 줄은 "결과: "로 시작하고, Claude가 무엇을 했고 결론이 무엇인지 쓴다. 예: "결과: 조사 끝, 베어링 마모가 원인으로 보임", "결과: 3개 후보 비교, 가장 싼 곳은 쿠팡".
+- 응답의 주된 내용이 사용자에게 되묻는 것이면(작업 전에 방향을 묻는 경우 등) 둘째 줄을 "질문: "으로 시작한다. 작업을 끝낸 뒤 "커밋할까요?"처럼 덧붙인 확인은 질문으로 보지 않고 "결과: "로 쓰되 끝에 "커밋 여부 물음"처럼 짧게 붙인다.
+- 중간점(·)은 쓰지 않고 쉼표를 쓴다.
+- 응답이 없으면 둘째 줄은 "결과: 응답 없음"으로 쓴다.
+- 각 줄은 공백 포함 60자 이내, 음슴체로 쓴다. 이전 맥락을 모르는 사람도 알아볼 수 있게 대상을 구체적으로 쓴다.
+- 파일 경로, 명령어, 마크다운 기호는 쓰지 않는다. 고유명사와 숫자는 그대로 둔다.
+- 두 줄만 출력한다."""
+
+FLOW_EN = """You make the flow of a Claude Code session easy to follow. Given one user request and Claude's replies to it, write two lines.
+
+- Line 1 starts with "Ask: " and says what the user asked for. Examples: "Ask: user asked to research fan noise causes", "Ask: user asked to recheck only the prices".
+- Line 2 starts with "Result: " and says what Claude did and concluded. Examples: "Result: research done, worn bearing likely cause".
+- If the main point of the reply is a question to the user (e.g. asking which way to go before doing the work), start line 2 with "Q: ". A closing check such as "Shall I commit?" after finished work is not a question: write "Result: " and add a short note like "asks to commit".
+- If there is no reply, write "Result: no reply".
+- Each line at most 80 characters, terse note style. Name the subject concretely so it reads without earlier context.
+- No file paths, commands, or markdown symbols. Keep proper nouns and numbers.
+- Output only the two lines."""
+FLOW = {"ko": FLOW_KO, "en": FLOW_EN}
+FLOW_CACHE = os.path.join(CACHE_DIR, "flows.json")
+
 
 def make_client(key):
     headers = {}
@@ -71,6 +94,34 @@ class Summarizer:
         self.failed = {}  # hash -> time to retry
         self.q = queue.Queue()
         threading.Thread(target=self._worker, daemon=True).start()
+        self.flows = {}  # hash -> {"a", "r", "at"}
+        try:
+            with open(FLOW_CACHE, encoding="utf-8") as fh:
+                self.flows = json.load(fh)
+        except Exception:
+            pass
+        self.fq = queue.Queue()  # separate queue so opening a long flow does not delay card summaries
+        threading.Thread(target=self._flow_worker, daemon=True).start()
+
+    @staticmethod
+    def _flow_input(prompt, replies):
+        """Prompt and replies cut to a few thousand characters: the last reply in full up to 5000, earlier ones shortened."""
+        last = replies[-1][:5000] if replies else ""
+        early = "\n---\n".join(r[:600] for r in replies[:-1])[-2500:]
+        return prompt[:2500], (early + "\n---\n" + last) if early else last
+
+    def flow(self, sid, prompt, replies):
+        """(ask, result) for one finished turn if cached; otherwise queue it and return None."""
+        p, r = self._flow_input(prompt, replies)
+        h = hashlib.sha1(("f2-" + self.lang + "\0" + p + "\0" + r).encode("utf-8")).hexdigest()
+        with self.lock:
+            c = self.flows.get(h)
+            if c:
+                return c["a"], c["r"]
+            if h not in self.pending and self.failed.get(h, 0) < time.time():
+                self.pending.add(h)
+                self.fq.put((sid, h, p, r))
+        return None
 
     def _hash(self, prompt, text):
         tag = "v2" if self.lang == "ko" else "v2-" + self.lang  # ko keeps the old hash so existing summaries stay valid
@@ -108,6 +159,44 @@ class Summarizer:
             return None, r
         out = "".join(b.text for b in r.content if b.type == "text").strip()
         return " ".join(out.split()), r
+
+    def _flow_worker(self):
+        while True:
+            sid, h, prompt, text = self.fq.get()
+            res, err, usage = None, None, None
+            try:
+                if self.lang == "ko":
+                    user = "요청:\n" + prompt + "\n\n응답:\n" + (text or "(없음)")
+                else:
+                    user = "Request:\n" + prompt + "\n\nReplies:\n" + (text or "(none)")
+                r = self.client.beta.messages.create(
+                    model=MODEL, max_tokens=2000, betas=["server-side-fallback-2026-07-01"], fallbacks="default",
+                    output_config={"effort": "low"}, system=FLOW[self.lang], messages=[{"role": "user", "content": user}])
+                u = r.usage
+                usage = {"in": u.input_tokens, "out": u.output_tokens, "stop": r.stop_reason, "model": r.model}
+                lines = [l.strip() for l in "".join(b.text for b in r.content if b.type == "text").splitlines() if l.strip()]
+                if r.stop_reason != "refusal" and len(lines) >= 2:
+                    res = (lines[0], lines[1])
+            except Exception as e:
+                err = "flow: " + repr(e)[:200]
+            with self.lock:
+                self.pending.discard(h)
+                if not res:
+                    self.failed[h] = time.time() + 600
+                else:
+                    self.flows[h] = {"a": res[0], "r": res[1], "at": int(time.time())}
+                    if len(self.flows) > 4000:  # keep the newest
+                        for k in sorted(self.flows, key=lambda k: self.flows[k]["at"])[:1000]:
+                            del self.flows[k]
+                    tmp = FLOW_CACHE + ".tmp"
+                    with open(tmp, "w", encoding="utf-8") as fh:
+                        json.dump(self.flows, fh, ensure_ascii=False)
+                    os.replace(tmp, FLOW_CACHE)
+            with open(LOG, "a", encoding="utf-8") as fh:
+                fh.write(json.dumps({"t": time.strftime("%Y-%m-%d %H:%M:%S"), "sid": sid[:8], "kind": "flow",
+                                     "usage": usage, "err": err, "s": res and res[1]}, ensure_ascii=False) + "\n")
+            if err:
+                time.sleep(30)
 
     def _worker(self):
         while True:

@@ -15,7 +15,7 @@ Dark mode: [docs/screenshot-dark.png](docs/screenshot-dark.png). All sessions in
 - Cards show the session name, the running tool, a one-line summary, the last prompt, the permission mode, context %, model and effort, cost and tokens, memory, and the number of running subagents.
 - The header shows counts, today's tokens, 5-hour and weekly limit bars (with when you would run out at the current pace), sound, and keep-awake.
 - Tapping a card opens that session on claude.ai/code (for remote sessions).
-- The Chat button shows the session's recent messages (prompts, replies, tool calls) read-only and updates live. You still send messages from Claude itself. This shows full message text, so keep the access key on.
+- The Chat button shows the flow of the session: each request and its result as two short lines (the last 40, when summaries are on). The Messages button switches to the recent messages themselves (prompts, replies, tool calls). Each request is summarized once with the Claude API and cached in `~/.cache/cc-board/flows.json`; a running request is summarized after it ends. Both views are read-only and update live. You still send messages from Claude itself. This shows full message text, so keep the access key on.
 - Text stays the same size; when the sessions do not fit, the page scrolls. Dark mode follows the device.
 
 ## Requirements
