@@ -94,6 +94,21 @@ body { position:fixed; inset:0; overflow-y:auto; -webkit-overflow-scrolling:touc
 .msg.user { margin-left:auto; background:var(--busy); color:#fff; }
 .msg.assistant { background:var(--bg); color:var(--text); border:1px solid var(--line); }
 .msg.tool { max-width:100%; padding:2px 4px; font-size:12px; color:var(--dim); font-family:ui-monospace, Menlo, monospace; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+.msg.md { white-space:normal; }
+.msg.md p, .msg.md ul, .msg.md ol, .msg.md pre, .msg.md table, .msg.md blockquote, .msg.md h1, .msg.md h2, .msg.md h3, .msg.md h4 { margin:0 0 6px; }
+.msg.md > :last-child { margin-bottom:0; }
+.msg.md h1, .msg.md h2, .msg.md h3, .msg.md h4 { font-size:15px; font-weight:700; }
+.msg.md ul, .msg.md ol { padding-left:20px; }
+.msg.md li { margin:2px 0; }
+.msg.md code { font-family:ui-monospace, Menlo, monospace; font-size:12.5px; background:var(--card2); border-radius:4px; padding:0 3px; }
+.msg.md pre { background:var(--card2); border-radius:6px; padding:7px 9px; overflow-x:auto; white-space:pre; }
+.msg.md pre code { background:none; padding:0; }
+.msg.md table { border-collapse:collapse; font-size:13px; display:block; overflow-x:auto; }
+.msg.md th, .msg.md td { border:1px solid var(--line); padding:3px 7px; text-align:left; vertical-align:top; }
+.msg.md th { background:var(--card2); }
+.msg.md blockquote { border-left:3px solid var(--line); padding-left:8px; color:var(--sub); }
+.msg.md hr { border:0; border-top:1px solid var(--line); margin:8px 0; }
+.msg.md a { color:var(--busy); }
 .msg time { display:block; font-size:11px; opacity:.6; margin-top:3px; }
 #keybox { position:fixed; inset:0; display:none; align-items:center; justify-content:center; background:var(--bg); z-index:9; }
 #keybox.on { display:flex; }
@@ -602,6 +617,62 @@ function openChat(id) {
   document.getElementById("chat").classList.add("on");
   loadChat();
 }
+// Small Markdown renderer for Claude's replies: the text is HTML-escaped first, then only these forms become tags:
+// headings, lists, code blocks, inline code, bold, italic, tables, quotes, rules, and http(s) links
+function mdEsc(t) { return t.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;"); }
+function mdInline(t) {
+  const codes = [];
+  t = mdEsc(t).replace(/`([^`]+)`/g, (_, c) => "\u0000" + (codes.push(c) - 1) + "\u0000");
+  t = t.replace(/\[([^\]]+)\]\((https?:\/\/[^\s)]+)\)/g, '<a href="$2" target="_blank" rel="noopener noreferrer">$1</a>')
+       .replace(/\*\*([^*]+)\*\*/g, "<b>$1</b>").replace(/__([^_]+)__/g, "<b>$1</b>")
+       .replace(/(^|[^*\w])\*([^*\s][^*]*)\*(?!\w)/g, "$1<i>$2</i>")
+       .replace(/~~([^~]+)~~/g, "<s>$1</s>");
+  return t.replace(/\u0000(\d+)\u0000/g, (_, i) => "<code>" + codes[i] + "</code>");
+}
+function mdRender(src) {
+  const lines = src.replace(/\r/g, "").split("\n"), out = [];
+  let i = 0;
+  const cells = l => l.trim().replace(/^\||\|$/g, "").split("|").map(c => c.trim());
+  while (i < lines.length) {
+    const l = lines[i];
+    let m;
+    if (/^\s*```/.test(l)) {
+      const code = []; i++;
+      while (i < lines.length && !/^\s*```/.test(lines[i])) code.push(lines[i++]);
+      i++; out.push("<pre><code>" + mdEsc(code.join("\n")) + "</code></pre>"); continue;
+    }
+    if (!l.trim()) { i++; continue; }
+    if ((m = l.match(/^(#{1,6})\s+(.*)$/))) { const n = Math.min(4, m[1].length); out.push("<h" + n + ">" + mdInline(m[2]) + "</h" + n + ">"); i++; continue; }
+    if (/^\s*([-*_])(\s*\1){2,}\s*$/.test(l)) { out.push("<hr>"); i++; continue; }
+    if (/^\s*\|.*\|\s*$/.test(l) && i + 1 < lines.length && /^\s*\|?\s*:?-{2,}/.test(lines[i + 1])) {
+      let h = "<table><thead><tr>" + cells(l).map(c => "<th>" + mdInline(c) + "</th>").join("") + "</tr></thead><tbody>";
+      i += 2;
+      while (i < lines.length && /^\s*\|.*\|\s*$/.test(lines[i])) h += "<tr>" + cells(lines[i++]).map(c => "<td>" + mdInline(c) + "</td>").join("") + "</tr>";
+      out.push(h + "</tbody></table>"); continue;
+    }
+    if (/^\s*>/.test(l)) {
+      const q = [];
+      while (i < lines.length && /^\s*>/.test(lines[i])) q.push(lines[i++].replace(/^\s*>\s?/, ""));
+      out.push("<blockquote>" + mdRender(q.join("\n")) + "</blockquote>"); continue;
+    }
+    if (/^\s*([-*+]|\d+[.)])\s+/.test(l)) {
+      const ordered = /^\s*\d/.test(l), items = [];
+      while (i < lines.length && (/^\s*([-*+]|\d+[.)])\s+/.test(lines[i]) || (/^\s{2,}\S/.test(lines[i]) && items.length))) {
+        const x = lines[i++];
+        if (/^\s*([-*+]|\d+[.)])\s+/.test(x) && !/^\s{4,}/.test(x)) items.push(x.replace(/^\s*([-*+]|\d+[.)])\s+/, ""));
+        else items[items.length - 1] += "\n" + x.trim();
+      }
+      const tag = ordered ? "ol" : "ul";
+      out.push("<" + tag + ">" + items.map(x => "<li>" + x.split("\n").map(mdInline).join("<br>") + "</li>").join("") + "</" + tag + ">");
+      continue;
+    }
+    const para = [];
+    while (i < lines.length && lines[i].trim() && !/^\s*(```|#{1,6}\s|>|([-*+]|\d+[.)])\s+|\|.*\|\s*$)/.test(lines[i])) para.push(lines[i++]);
+    if (!para.length) para.push(lines[i++]);
+    out.push("<p>" + para.map(mdInline).join("<br>") + "</p>");
+  }
+  return out.join("");
+}
 function closeChat() { chatId = null; document.getElementById("chat").classList.remove("on"); }
 async function loadChat() {
   const id = chatId, list = document.getElementById("chatList");
@@ -617,7 +688,9 @@ async function loadChat() {
     list.textContent = "";
     if (!msgs.length) list.append(el("div", "empty", T.chatEmpty));
     for (const m of msgs) {
-      const d = el("div", "msg " + m.role, m.role === "tool" && m.n > 1 ? T.tools(m.n) + ": " + m.text : m.text);
+      let d;
+      if (m.role === "assistant") { d = el("div", "msg assistant md"); d.innerHTML = mdRender(m.text); }
+      else d = el("div", "msg " + m.role, m.role === "tool" && m.n > 1 ? T.tools(m.n) + ": " + m.text : m.text);
       if (m.role !== "tool" && m.at) {
         const t = new Date(m.at);
         d.append(el("time", "", t.getHours() + ":" + String(t.getMinutes()).padStart(2, "0")));
