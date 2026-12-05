@@ -15,6 +15,7 @@ Dark mode: [docs/screenshot-dark.png](docs/screenshot-dark.png). All sessions in
 - Cards show the session name, the running tool, a one-line summary, the last prompt, the permission mode, context %, model and effort, cost and tokens, memory, and the number of running subagents.
 - The header shows counts, today's tokens, 5-hour and weekly limit bars (with when you would run out at the current pace), sound, and keep-awake.
 - Tapping a card opens that session on claude.ai/code (for remote sessions).
+- The Chat button shows the session's recent messages (prompts, replies, tool calls) read-only and updates live. You still send messages from Claude itself. This shows full message text, so keep the access key on.
 - Text stays the same size; when the sessions do not fit, the page scrolls. Dark mode follows the device.
 
 ## Requirements
@@ -81,25 +82,6 @@ Needs-you and just-finished cards can show a one-line summary of the last prompt
 - The last prompt and reply are sent to the Anthropic API, and this costs API credits. Each reply is summarized once. Calls and token counts are logged in `~/.cache/cc-board/summary.log`.
 - To show your remaining balance, write your Console balance and its time to `~/.cache/cc-board/balance.json`, for example `{"balance": 12.34, "at": "2026-12-01 09:00:00"}`. The board subtracts summary costs since then.
 
-## Reply box (optional, off by default)
-
-With `CCB_SEND` on, each card gets a Reply button. The text you send is typed into that session's tmux pane and Enter is pressed, exactly as if you typed it at the terminal. Only sessions started inside tmux can receive replies.
-
-Because the session acts on what you type, anyone who can use the board can then drive your sessions. Keep it off unless you need it.
-
-- `CCB_SEND=local`: only direct connections (localhost, or a Tailscale userspace tailnet connection) can send. Requests through a reverse proxy cannot.
-- `CCB_SEND=on`: anyone with the access key can send.
-
-To turn it on, add to `.env` and run `./start.sh`:
-
-```
-CCB_SEND=local
-CCB_TMUX_DIR=/tmp/tmux-1000
-COMPOSE_FILE=docker-compose.yml:docker-compose.send.yml
-```
-
-`CCB_TMUX_DIR` is the folder of your tmux socket (`${TMUX_TMPDIR:-/tmp}/tmux-$(id -u)`). Before typing, the server checks that the pane still runs that session's process. Cross-site posts are refused.
-
 ## Try it with fake data
 
 `python3 docs/demo.py` serves the board with made-up sessions at `http://127.0.0.1:8799`, without reading `~/.claude`. Add `--lang ko` for Korean. The screenshots were made this way.
@@ -135,7 +117,6 @@ Items 1 and 3 are undocumented Claude Code internals. If Claude Code changes the
 | `hooks/statusline-tee.sh` | Saves the statusline JSON |
 | `docs/demo.py` | Demo server with fake sessions |
 | `start.sh`, `docker-compose.yml`, `Dockerfile` | Running it |
-| `docker-compose.send.yml` | Extra mount for the reply box (optional) |
 
 ## Screen options
 

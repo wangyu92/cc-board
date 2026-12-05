@@ -81,18 +81,20 @@ body { position:fixed; inset:0; overflow-y:auto; -webkit-overflow-scrolling:touc
   .limits { margin-left:0; flex-wrap:wrap; gap:6px 14px; }
   .lim { min-width:130px; }
 }
-/* Reply sheet (CCB_SEND): types text into the session's terminal */
-.reply { margin-left:auto; font-size:13px; color:var(--sub); border:1px solid var(--line); border-radius:6px; padding:4px 12px; cursor:pointer; -webkit-user-select:none; user-select:none; }
-#sheet { position:fixed; left:0; right:0; bottom:0; display:none; z-index:8; background:var(--card); border-top:1px solid var(--line);
-  box-shadow:0 -6px 24px rgba(0,0,0,.18); padding:12px 14px calc(env(safe-area-inset-bottom) + 12px); }
-#sheet.on { display:block; }
-#sheet .sname { font-weight:700; font-size:15px; }
-#sheet .sctx { font-size:13px; color:var(--sub); margin:4px 0 8px; max-height:4.2em; overflow:auto; }
-#sheet textarea { width:100%; box-sizing:border-box; font:inherit; font-size:16px; min-height:64px; padding:8px 10px; border:1px solid var(--line); border-radius:8px; background:var(--bg); color:var(--text); resize:vertical; }
-#sheet .row { display:flex; gap:8px; align-items:center; margin-top:8px; }
-#sheet .row span { font-size:12px; color:var(--dim); margin-right:auto; }
-#sheet button { font:inherit; font-size:15px; padding:7px 16px; border-radius:8px; border:1px solid var(--line); background:var(--bg); color:var(--text); }
-#sheet button.go { background:var(--busy); border-color:var(--busy); color:#fff; }
+/* Chat view: read-only recent messages of one session */
+.chatbtn { margin-left:auto; font-size:13px; color:var(--sub); border:1px solid var(--line); border-radius:6px; padding:4px 12px; cursor:pointer; -webkit-user-select:none; user-select:none; }
+#chat { position:fixed; left:0; right:0; bottom:0; height:min(78vh, 900px); display:none; flex-direction:column; z-index:8;
+  background:var(--card); border-top:1px solid var(--line); box-shadow:0 -6px 24px rgba(0,0,0,.18); }
+#chat.on { display:flex; }
+#chat .chead { display:flex; align-items:center; gap:10px; padding:10px 14px; border-bottom:1px solid var(--line); }
+#chat .chead b { font-size:15px; margin-right:auto; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+#chat .chead button { font:inherit; font-size:14px; padding:5px 14px; border-radius:8px; border:1px solid var(--line); background:var(--bg); color:var(--text); }
+#chatList { flex:1; overflow-y:auto; -webkit-overflow-scrolling:touch; padding:10px 14px calc(env(safe-area-inset-bottom) + 14px); }
+.msg { max-width:86%; margin:6px 0; padding:8px 11px; border-radius:12px; font-size:14px; line-height:1.45; white-space:pre-wrap; word-break:break-word; }
+.msg.user { margin-left:auto; background:var(--busy); color:#fff; }
+.msg.assistant { background:var(--bg); color:var(--text); border:1px solid var(--line); }
+.msg.tool { max-width:100%; padding:2px 4px; font-size:12px; color:var(--dim); font-family:ui-monospace, Menlo, monospace; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+.msg time { display:block; font-size:11px; opacity:.6; margin-top:3px; }
 #keybox { position:fixed; inset:0; display:none; align-items:center; justify-content:center; background:var(--bg); z-index:9; }
 #keybox.on { display:flex; }
 #keybox form { display:flex; flex-direction:column; gap:10px; width:min(420px, 90vw); font-size:14px; color:var(--sub); }
@@ -202,10 +204,7 @@ html[data-theme="c"] a.chip { border-radius:0; background:#fff; color:#444; }
 <div id="secOld"></div>
 <div id="foot"></div>
 </div>
-<div id="sheet"><div class="sname" id="sName"></div><div class="sctx" id="sCtx"></div>
-  <textarea id="sText" autocapitalize="off" spellcheck="false"></textarea>
-  <div class="row"><span id="sMsg"></span><button type="button" id="sCancel"></button><button type="button" class="go" id="sGo"></button></div>
-</div>
+<div id="chat"><div class="chead"><b id="chatName"></b><button type="button" id="chatOpen"></button><button type="button" id="chatClose"></button></div><div id="chatList"></div></div>
 <div id="keybox"><form id="keyform">
   <div data-t="keyNeed"></div>
   <input id="keyin" type="password" autocomplete="off" autocapitalize="off" spellcheck="false">
@@ -260,7 +259,7 @@ const I18N = {
     secAsk: "Needs you", secDone: "Just finished", secBusy: "Working", secRest: "Idle, last {h}h", secOld: "Idle, older",
     keyReq: "Access key required", blocked: "Too many wrong keys, blocked for 15 minutes",
     warn: (k, b) => "Public access, 24h: wrong key " + k + ", blocked " + b + ".  ", updated: "Updated ", lost: "Server unreachable, retrying",
-    wakeOn: "Keep awake on", wakeOff: "Keep awake off", wakeFail: "Keep awake failed", wakeTap: "Tap to keep awake", reply: "Reply", send: "Send", cancel: "Cancel", sending: "Sending…", sent: "Sent", sendFail: "Not sent: ", sendHint: "Typed into the session as if at its terminal", soundOn: "Sound on", soundOff: "Sound off",
+    wakeOn: "Keep awake on", wakeOff: "Keep awake off", wakeFail: "Keep awake failed", wakeTap: "Tap to keep awake", chat: "Chat", close: "Close", openClaude: "Open in Claude", chatEmpty: "No messages yet", chatFail: "Could not load the chat", tools: n => n + " tool calls", soundOn: "Sound on", soundOff: "Sound off",
   },
   ko: {
     title: "클로드 세션", tabTitle: "CC 세션", keyNeed: "이 주소는 접속 키가 필요합니다. 한 번 넣으면 이 기기에 저장됩니다.",
@@ -281,7 +280,7 @@ const I18N = {
     secAsk: "확인 필요", secDone: "방금 끝남", secBusy: "작업 중", secRest: "쉬는 중, {h}시간 안", secOld: "쉬는 중, {h}시간 넘음",
     keyReq: "접속 키 필요", blocked: "키를 여러 번 틀려 15분 동안 접속이 차단되었습니다",
     warn: (k, b) => "공개 주소 24시간: 틀린 키 " + k + "회, 차단 " + b + "회.  ", updated: "갱신 ", lost: "서버 연결 끊김, 다시 시도 중",
-    wakeOn: "화면 유지 켜짐", wakeOff: "화면 유지 꺼짐", wakeFail: "화면 유지 실패", wakeTap: "눌러서 화면 유지", reply: "답장", send: "보내기", cancel: "취소", sending: "보내는 중…", sent: "보냈습니다", sendFail: "보내지 못함: ", sendHint: "세션 터미널에 직접 입력한 것처럼 들어갑니다", soundOn: "소리 켜짐", soundOff: "소리 꺼짐",
+    wakeOn: "화면 유지 켜짐", wakeOff: "화면 유지 꺼짐", wakeFail: "화면 유지 실패", wakeTap: "눌러서 화면 유지", chat: "대화", close: "닫기", openClaude: "Claude에서 열기", chatEmpty: "아직 메시지가 없습니다", chatFail: "대화를 불러오지 못했습니다", tools: n => "도구 " + n + "번", soundOn: "소리 켜짐", soundOff: "소리 꺼짐",
   },
 };
 const T = I18N[LANG];
@@ -422,10 +421,8 @@ function card(s, now) {
   }
   const m = modelShort(s);
   if (m) meta.append(el("span", "", m + (s.effort ? " " + s.effort : "")));
-  if (canSend && s.tmux) {
-    const rb = el("span", "reply", T.reply); rb.dataset.sid = s.id; rb.setAttribute("role", "button");
-    meta.append(rb);
-  }
+  const cb = el("span", "chatbtn", T.chat); cb.dataset.sid = s.id; cb.setAttribute("role", "button");
+  meta.append(cb);
   a.append(meta);
   const info = el("div", "meta info");  // gray bottom row: last turn duration, cost, tokens, memory (numbers only)
   if (s.cls !== "busy" && s.lastTurnSec) info.append(el("span", "", s.lastTurnSec < 60 ? T.sec(s.lastTurnSec) : ago(s.lastTurnSec * 1000)));
@@ -513,7 +510,8 @@ async function tick() {
     if (r.status === 401) { document.getElementById("keybox").classList.add("on"); foot.textContent = T.keyReq; return; }
     if (r.status === 429) { foot.className = "bad"; foot.textContent = T.blocked; return; }
     const d = await r.json();
-    canSend = !!d.canSend; lastSessions = d.sessions || [];
+    lastSessions = d.sessions || [];
+    if (chatId) loadChat();
     if (d.uiVer) {  // reload when index.html changes on the server
       if (uiVer === null) uiVer = d.uiVer;
       else if (d.uiVer !== uiVer) { location.reload(); return; }
@@ -583,47 +581,57 @@ document.addEventListener("touchmove", e => { if (e.touches.length > 1 || e.scal
 let lastTouchEnd = 0;
 document.addEventListener("touchend", e => { const t = Date.now(); if (t - lastTouchEnd < 350) e.preventDefault(); lastTouchEnd = t; }, {passive: false});
 
-// Reply sheet: sends text to /api/send, which types it into the session's tmux pane (server setting CCB_SEND)
-let canSend = false, sheetId = null, lastSessions = [];
-// The reply button sits inside the card link and the cards are redrawn every few seconds, so a listener on the
-// button itself can miss and let the link open Claude. One capture listener on the document catches every tap.
-function replyTarget(e) { return e.target && e.target.closest ? e.target.closest(".reply") : null; }
+// Chat view: read-only recent messages (/api/chat). Messages are sent from Claude itself (the "Open in Claude" button).
+// The button sits inside the card link and cards are redrawn every few seconds, so one capture listener on the
+// document catches the tap; a listener on the button could miss it and let the link open Claude.
+let chatId = null, lastSessions = [], chatSig = "";
 ["touchend", "click"].forEach(t => document.addEventListener(t, e => {
-  const rb = replyTarget(e);
-  if (!rb) return;
+  const b = e.target && e.target.closest ? e.target.closest(".chatbtn") : null;
+  if (!b) return;
   e.preventDefault(); e.stopPropagation();
-  if (t === "click" || !document.getElementById("sheet").classList.contains("on")) {
-    const s = lastSessions.find(x => x.id === rb.dataset.sid);
-    if (s) openSheet(s);
-  }
+  if (chatId !== b.dataset.sid) openChat(b.dataset.sid);
 }, true));
-function openSheet(s) {
-  sheetId = s.id;
-  document.getElementById("sName").textContent = s.name;
-  document.getElementById("sCtx").textContent = s.aiSummary || s.lastText || s.awaySummary || "";
-  document.getElementById("sMsg").textContent = T.sendHint;
-  document.getElementById("sheet").classList.add("on");
-  const ta = document.getElementById("sText"); ta.focus();
+function openChat(id) {
+  const s = lastSessions.find(x => x.id === id);
+  chatId = id; chatSig = "";
+  document.getElementById("chatName").textContent = s ? s.name : "";
+  const ob = document.getElementById("chatOpen");
+  ob.style.display = s && s.bridge ? "" : "none";
+  ob.onclick = () => { const a = link(s, document.createElement("a")); if (a.target) window.open(a.href, "_blank", "noopener"); else location.href = a.href; };
+  document.getElementById("chatList").textContent = "";
+  document.getElementById("chat").classList.add("on");
+  loadChat();
 }
-function closeSheet() { sheetId = null; document.getElementById("sheet").classList.remove("on"); }
-async function sendSheet() {
-  const ta = document.getElementById("sText"), msg = document.getElementById("sMsg"), text = ta.value.trim();
-  if (!text || !sheetId) return;
-  msg.textContent = T.sending;
+function closeChat() { chatId = null; document.getElementById("chat").classList.remove("on"); }
+async function loadChat() {
+  const id = chatId, list = document.getElementById("chatList");
   try {
-    const r = await fetch("/api/send", {method: "POST", cache: "no-store",
-      headers: {"Content-Type": "application/json", "X-CCB-Key": ccbKey}, body: JSON.stringify({id: sheetId, text})});
-    const body = await r.text();
-    if (!r.ok) { msg.textContent = T.sendFail + body; return; }
-    ta.value = ""; msg.textContent = T.sent;
-    setTimeout(closeSheet, 600); setTimeout(tick, 800);
-  } catch (e) { msg.textContent = T.sendFail + e; }
+    const r = await fetch("/api/chat?id=" + encodeURIComponent(id), {cache: "no-store", headers: {"X-CCB-Key": ccbKey}});
+    if (id !== chatId) return;
+    if (!r.ok) throw new Error(r.status);
+    const msgs = (await r.json()).messages || [];
+    const sig = msgs.length + ":" + (msgs.length ? msgs[msgs.length - 1].text.length + msgs[msgs.length - 1].at : "");
+    if (sig === chatSig) return;  // unchanged: keep the scroll position
+    chatSig = sig;
+    const atBottom = list.scrollHeight - list.scrollTop - list.clientHeight < 40 || !list.childNodes.length;
+    list.textContent = "";
+    if (!msgs.length) list.append(el("div", "empty", T.chatEmpty));
+    for (const m of msgs) {
+      const d = el("div", "msg " + m.role, m.role === "tool" && m.n > 1 ? T.tools(m.n) + ": " + m.text : m.text);
+      if (m.role !== "tool" && m.at) {
+        const t = new Date(m.at);
+        d.append(el("time", "", t.getHours() + ":" + String(t.getMinutes()).padStart(2, "0")));
+      }
+      list.append(d);
+    }
+    if (atBottom) list.scrollTop = list.scrollHeight;
+  } catch (e) {
+    if (id === chatId && !list.childNodes.length) list.append(el("div", "empty", T.chatFail));
+  }
 }
-document.getElementById("sCancel").textContent = T.cancel;
-document.getElementById("sGo").textContent = T.send;
-document.getElementById("sCancel").onclick = closeSheet;
-document.getElementById("sGo").onclick = sendSheet;
-document.getElementById("sText").addEventListener("keydown", e => { if (e.key === "Enter" && (e.metaKey || e.ctrlKey)) sendSheet(); });
+document.getElementById("chatClose").textContent = T.close;
+document.getElementById("chatOpen").textContent = T.openClaude;
+document.getElementById("chatClose").onclick = closeChat;
 // Keep awake: Wake Lock API over HTTPS; over http, loop a short silent video to stop auto-lock (the NoSleep.js trick)
 let keepVideo = null;
 function videoKeep(on) {

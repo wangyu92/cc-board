@@ -127,3 +127,45 @@ def summarize(path):
         info["currentTool"] = _tool_label(last)
         info["runningAgents"] = sum(1 for b in open_tools.values() if b.get("name") in ("Agent", "Task"))
     return info
+
+
+def _is_command(text):
+    t = text.lstrip()
+    return t.startswith("<command-") or t.startswith("<local-command") or t.startswith("<system-reminder>")
+
+
+def conversation(path, limit=60):
+    """Recent messages for the chat view: [{"role": "user"|"assistant"|"tool", "text", "at"}].
+    Prompts, Claude's text replies, and one-line tool labels; tool results and system entries are left out."""
+    out = []
+    for d in _tail_lines(path):
+        t = d.get("type")
+        if t not in ("user", "assistant") or d.get("isSidechain") or d.get("isMeta"):
+            continue
+        m = d.get("message") or {}
+        c = m.get("content")
+        at = d.get("timestamp")
+        if t == "user":
+            if isinstance(c, str):
+                texts = [c]
+            elif isinstance(c, list) and not any(isinstance(b, dict) and b.get("type") == "tool_result" for b in c):
+                texts = [b.get("text", "") for b in c if isinstance(b, dict) and b.get("type") == "text"]
+            else:
+                continue
+            text = "\n".join(x for x in texts if x and not _is_command(x)).strip()
+            if text:
+                out.append({"role": "user", "text": text[:6000], "at": at})
+        else:
+            for b in c if isinstance(c, list) else []:
+                if not isinstance(b, dict):
+                    continue
+                if b.get("type") == "text" and b.get("text", "").strip():
+                    out.append({"role": "assistant", "text": b["text"][:12000], "at": at})
+                elif b.get("type") == "tool_use":
+                    label = _tool_label(b)
+                    if out and out[-1]["role"] == "tool":  # one line per run of tool calls
+                        out[-1]["text"] += " · " + label if len(out[-1]["text"]) < 400 else ""
+                        out[-1]["n"] = out[-1].get("n", 1) + 1
+                    else:
+                        out.append({"role": "tool", "text": label, "at": at, "n": 1})
+    return out[-limit:]
