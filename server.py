@@ -326,6 +326,29 @@ def _wants_summary(s):
     return not s.get("fresh", True) and s.get("status") == "idle" and t is not None and time.time() * 1000 - t < DONE_MS
 
 
+def _ppid(pid):
+    try:
+        with open("/proc/%d/stat" % pid) as fh:
+            return int(fh.read().rsplit(")", 1)[1].split()[1])
+    except (OSError, ValueError, IndexError):
+        return 0
+
+
+def _descends(pid, pane_pid):
+    """True if pid is the pane's process or runs under it (claude is often started by a wrapper or shell)."""
+    try:
+        target = int(pane_pid)
+    except ValueError:
+        return False
+    for _ in range(6):
+        if pid == target:
+            return True
+        if pid <= 1:
+            return False
+        pid = _ppid(pid)
+    return False
+
+
 _PANE = re.compile(r"(%\d+)$")
 _send_at = {}
 
@@ -350,7 +373,7 @@ def send_text(sid, text):
         pane = m.group(1)
         try:  # make sure the pane still runs this session (pane ids are reused after a pane closes)
             r = subprocess.run(["tmux", "display-message", "-p", "-t", pane, "#{pane_pid}"], capture_output=True, text=True, timeout=5)
-            if r.returncode != 0 or r.stdout.strip() != str(pid):
+            if r.returncode != 0 or not _descends(pid, r.stdout.strip()):
                 return 409, "tmux pane does not match the session"
             subprocess.run(["tmux", "send-keys", "-t", pane, "-l", "--", text], check=True, timeout=5)
             time.sleep(0.15)
