@@ -59,10 +59,10 @@ a.card.busy { border-left-color:var(--busy); }
 .ctx .bar i { display:block; height:100%; background:#8b95a3; }
 .ctx.warn .bar i { background:var(--done); } .ctx.high .bar i { background:var(--ask); }
 .ctx.warn, .ctx.high { color:var(--text); }
-.rest { display:grid; grid-template-columns:repeat(auto-fill, minmax(200px, 1fr)); gap:8px; }
-a.chip { display:flex; justify-content:space-between; align-items:center; gap:8px; text-decoration:none; color:var(--sub);
+.rest { display:grid; grid-template-columns:repeat(auto-fill, minmax(220px, 1fr)); gap:8px; }
+a.chip { display:flex; flex-wrap:wrap; justify-content:space-between; align-items:center; gap:4px 8px; text-decoration:none; color:var(--sub);
   background:var(--card2); border-radius:10px; padding:9px 11px; font-size:13.5px; }
-a.chip .cname { flex:1; min-width:0;  color:var(--text); overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+a.chip .cname { flex:1 0 100%; min-width:0; /* name gets its own line; time, memory and the chat button go below */  color:var(--text); overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
 a.chip .chatbtn { margin-left:0; font-size:12px; padding:1px 8px; }
 a.chip .cinfo { color:var(--dim); white-space:nowrap; font-size:12px; }
 .empty { color:var(--dim); font-size:13px; padding:4px 2px; }
