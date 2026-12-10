@@ -53,6 +53,7 @@ def summarize(path):
         "gitBranch": None, "turnStartedAt": None, "lastTurnSec": None,
         "toolCount": 0, "error": None, "title": None, "permMode": None,
         "_fullPrompt": "", "_fullText": "",
+        "lastReplyAt": None,  # time of Claude's last message: when the session really went quiet
         "fresh": True,  # no reply yet in this transcript, or none since /clear
     }
     open_tools = {}
@@ -105,6 +106,7 @@ def summarize(path):
                 continue
             m = d.get("message") or {}
             info["fresh"] = False
+            info["lastReplyAt"] = d.get("timestamp")
             if m.get("model"):
                 info["model"] = m["model"]
             if d.get("effort"):

@@ -317,7 +317,7 @@ def _wants_summary(s):
     """Summarize only cards whose body is shown (needs you, just finished)."""
     if s.get("waitingFor") or s.get("status") == "waiting":
         return True
-    t = _ms(s.get("since"))
+    t = _ms(s.get("lastReplyAt")) or _ms(s.get("since"))
     return not s.get("fresh", True) and s.get("status") == "idle" and t is not None and time.time() * 1000 - t < DONE_MS
 
 

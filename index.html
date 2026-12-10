@@ -402,11 +402,14 @@ function modelShort(s) {
 try { localStorage.removeItem("ccb-ack"); } catch (e) {}  // leftover data from the removed long-press dismiss
 // Running subagents: the larger of the server count from subagents files and pending Agent tool calls
 function agentsOf(s) { return Math.max(s.agents || 0, s.runningAgents || 0); }
+// When an idle session went quiet: Claude's last message, not the registry time, which a restart of
+// Claude Code (update, resume) resets to the restart moment
+function idleAt(s) { return ts(s.lastReplyAt) || ts(s.since); }
 function classify(s, now) {
   if (s.waitingFor || s.status === "waiting") return "ask";
   if (s.status === "busy" || s.status === "shell" || agentsOf(s) > 0) return "busy";  // shell: the turn ended but background work is still running
   if (s.fresh !== false) return "rest";  // just cleared (/clear) or never answered: nothing finished to look at
-  const t = ts(s.since) || now;
+  const t = idleAt(s) || now;
   return now - t < DONE_MS ? "done" : "rest";
 }
 
@@ -425,7 +428,7 @@ function card(s, now) {
     st = T.working(bg) + (el_ms < 60000 ? T.justStarted : T.forX(ago(el_ms)));
     if (agentsOf(s)) st += ", " + T.agents(agentsOf(s));
   }
-  else st = T.done(ago(now - (ts(s.since) || now)));
+  else st = T.done(ago(now - (idleAt(s) || now)));
   top.append(el("div", "state", st));
   a.append(top);
 
@@ -470,7 +473,7 @@ function chip(s, now) {
   const a = link(s, el("a", "chip"));
   const p = ctxPct(s);
   const cb = el("span", "chatbtn", T.chat); cb.dataset.sid = s.id; cb.setAttribute("role", "button");
-  a.append(el("span", "cname", s.name), el("span", "cinfo", T.ago(ago(now - (ts(s.since) || now))) + (s.rssMB ? ", " + s.rssMB + "MB" : "")), cb);
+  a.append(el("span", "cname", s.name), el("span", "cinfo", T.ago(ago(now - (idleAt(s) || now))) + (s.rssMB ? ", " + s.rssMB + "MB" : "")), cb);
   return a;
 }
 
@@ -564,9 +567,10 @@ async function tick() {
     if (!anyAsk) lastAskChime = 0; else if (!lastAskChime) lastAskChime = Date.now();
     const by = c => S.filter(s => s.cls === c);
     const recent = (a, b) => (ts(b.since) || 0) - (ts(a.since) || 0);
-    const ask = by("ask").sort(recent), done = by("done").sort(recent);
+    const quiet = (a, b) => (idleAt(b) || 0) - (idleAt(a) || 0);
+    const ask = by("ask").sort(recent), done = by("done").sort(quiet);
     const busy = by("busy").sort((a, b) => (ts(a.turnStartedAt) || 0) - (ts(b.turnStartedAt) || 0));
-    const rest = by("rest").sort(recent);
+    const rest = by("rest").sort(quiet);
 
     const counts = document.getElementById("counts"); counts.textContent = "";
     [["ask", T.pills[0], ask.length], ["done", T.pills[1], done.length], ["busy", T.pills[2], busy.length], ["busy", T.pills[3], S.reduce((n, s) => n + agentsOf(s), 0)], ["", T.pills[4], S.length]]
@@ -589,7 +593,7 @@ async function tick() {
     section("secAsk", T.secAsk, ask, s => card(s, now), "grid");
     section("secDone", T.secDone, done, s => card(s, now), "grid");
     section("secBusy", T.secBusy, busy, s => card(s, now), "grid");
-    const OLD = CFG.oldHours * 3600 * 1000, fresh = s => now - (ts(s.since) || now) < OLD;
+    const OLD = CFG.oldHours * 3600 * 1000, fresh = s => now - (idleAt(s) || now) < OLD;
     section("secRest", T.secRest.replace("{h}", CFG.oldHours), rest.filter(fresh), s => chip(s, now), "rest");
     section("secOld", T.secOld.replace("{h}", CFG.oldHours), rest.filter(s => !fresh(s)), s => chip(s, now), "rest");
     const t = new Date();
